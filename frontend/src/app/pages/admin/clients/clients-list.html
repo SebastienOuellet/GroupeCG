@@ -52,20 +52,59 @@
 }
 
 <div class="card">
-  <form class="search-bar" (ngSubmit)="load()">
+  <div class="client-search" role="search">
     <input
-      name="search"
-      [(ngModel)]="search"
-      placeholder="Rechercher par numéro, nom, entreprise..."
+      #searchField
       type="search"
+      role="combobox"
+      autocomplete="off"
+      aria-label="Rechercher un client"
+      aria-autocomplete="list"
+      aria-controls="client-search-list"
+      [attr.aria-expanded]="showSuggestions()"
+      [attr.aria-activedescendant]="showSuggestions() && activeIndex() >= 0 ? 'client-search-opt-' + activeIndex() : null"
+      [value]="query()"
+      placeholder="Rechercher par numéro, nom, entreprise, courriel, téléphone..."
+      (input)="onSearchInput(searchField.value)"
+      (focus)="suggestionsOpen.set(true)"
+      (blur)="suggestionsOpen.set(false)"
+      (keydown)="onSearchKeydown($event)"
     />
-    <button type="submit" class="btn-outline">Rechercher</button>
-  </form>
+
+    @if (showSuggestions()) {
+      <ul class="client-search__list" id="client-search-list" role="listbox">
+        @for (client of suggestions(); track client.Id; let i = $index) {
+          <li
+            role="option"
+            [id]="'client-search-opt-' + i"
+            class="client-search__option"
+            [class.client-search__option--active]="i === activeIndex()"
+            [attr.aria-selected]="i === activeIndex()"
+            (mousedown)="onSuggestionMouseDown($event, client)"
+            (mouseenter)="activeIndex.set(i)"
+          >
+            <span class="client-search__number">#{{ client.ClientNumber }}</span>
+            <span class="client-search__text">
+              <span>{{ displayName(client) }}</span>
+              @if (secondary(client)) {
+                <small>{{ secondary(client) }}</small>
+              }
+            </span>
+          </li>
+        } @empty {
+          <li class="client-search__empty">Aucun client trouvé.</li>
+        }
+        @if (moreCount() > 0) {
+          <li class="client-search__empty">+ {{ moreCount() }} autre(s) dans le tableau ci-dessous.</li>
+        }
+      </ul>
+    }
+  </div>
 
   @if (loading()) {
     <p class="empty-state">Chargement...</p>
   } @else if (clients().length === 0) {
-    <p class="empty-state">Aucun client.</p>
+    <p class="empty-state">{{ query().trim() ? "Aucun client ne correspond à « " + query().trim() + " »." : "Aucun client." }}</p>
   } @else {
     <table class="data-table">
       <thead>

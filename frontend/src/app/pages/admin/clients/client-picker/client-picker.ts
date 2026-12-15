@@ -1,11 +1,8 @@
 import { Component, computed, input, model, output, signal } from "@angular/core";
 import { Client } from "../../../../core/models/domain.model";
+import { buildClientSearchIndex, searchClients } from "../../../../core/utils/client-search";
 
 const MAX_RESULTS = 50;
-
-/** Minuscules + sans accents : « Béland » est trouvé en tapant « beland ». */
-const normalize = (value: string): string =>
-  value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /**
  * Champ de sélection de client avec recherche (numéro, nom, entreprise, courriel, téléphone).
@@ -28,30 +25,13 @@ export class ClientPicker {
   readonly open = signal(false);
   readonly activeIndex = signal(0);
 
-  private readonly searchIndex = computed(() =>
-    this.clients().map((client) => ({
-      client,
-      haystack: normalize(
-        [client.ClientNumber, client.FirstName, client.LastName, client.CompanyName, client.Email, client.Phone]
-          .filter(Boolean)
-          .join(" ")
-      )
-    }))
-  );
+  private readonly searchIndex = computed(() => buildClientSearchIndex(this.clients()));
 
   readonly selected = computed(() => this.clients().find((client) => client.Id === this.value()) ?? null);
 
-  private readonly matches = computed(() => {
-    const terms = normalize(this.query().trim()).split(/\s+/).filter(Boolean);
-    const index = this.searchIndex();
-    if (!terms.length) return index;
-    const found = index.filter(({ haystack }) => terms.every((term) => haystack.includes(term)));
-    // Numéro de client exact en tête (sinon noyé parmi les téléphones qui le contiennent).
-    const exact = found.findIndex(({ client }) => String(client.ClientNumber) === terms[0]);
-    return exact > 0 ? [found[exact], ...found.slice(0, exact), ...found.slice(exact + 1)] : found;
-  });
+  private readonly matches = computed(() => searchClients(this.searchIndex(), this.query()));
 
-  readonly results = computed(() => this.matches().slice(0, MAX_RESULTS).map(({ client }) => client));
+  readonly results = computed(() => this.matches().slice(0, MAX_RESULTS));
   readonly hiddenCount = computed(() => this.matches().length - this.results().length);
 
   /** Index de l'option « Créer » : toujours la dernière de la liste. */
