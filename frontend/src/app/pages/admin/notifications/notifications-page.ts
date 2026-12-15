@@ -9,6 +9,7 @@ import { ContractService } from "../../../core/services/contract.service";
 import { NotificationBatch, NotificationTemplate, TargetType } from "../../../core/models/notification.model";
 import { Contract, RouteModel } from "../../../core/models/domain.model";
 import { calculateSmsSegments, SmsSegmentInfo } from "../../../core/utils/sms-segments";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 @Component({
   selector: "app-notifications-page",
@@ -16,6 +17,7 @@ import { calculateSmsSegments, SmsSegmentInfo } from "../../../core/utils/sms-se
   templateUrl: "./notifications-page.html"
 })
 export class NotificationsPage implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly notificationService = inject(NotificationService);
   private readonly templateService = inject(TemplateService);
   private readonly routeService = inject(RouteService);
@@ -97,7 +99,7 @@ export class NotificationsPage implements OnInit {
       this.error.set("Choisissez une cible.");
       return;
     }
-    if (!confirm("Confirmer l'envoi de cette notification ?")) return;
+    if (!(await this.confirmDialog.ask({ title: "Envoyer la notification", message: "Confirmer l'envoi de cette notification ?", confirmLabel: "Envoyer" }))) return;
 
     this.sending.set(true);
     this.error.set(null);

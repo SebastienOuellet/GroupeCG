@@ -67,7 +67,7 @@ export const routes: Routes = [
       {
         path: "routes/:id",
         loadComponent: () => import("./pages/admin/routes/route-detail").then((m) => m.RouteDetail),
-        canDeactivate: [(page: { confirmLeave(): boolean }) => page.confirmLeave()]
+        canDeactivate: [(page: { confirmLeave(): boolean | Promise<boolean> }) => page.confirmLeave()]
       },
       {
         path: "suivi",

@@ -1,0 +1,14 @@
+<dialog #dialog class="confirm-dialog" aria-labelledby="confirm-dialog-title" (cancel)="onCancel($event)" (click)="onDialogClick($event)">
+  @if (service.current(); as request) {
+    <div class="confirm-dialog__panel">
+      <h2 id="confirm-dialog-title">{{ request.title }}</h2>
+      <p class="confirm-dialog__message">{{ request.message }}</p>
+      <div class="confirm-dialog__actions">
+        <button type="button" class="btn-outline" (click)="service.answer(false)">{{ request.cancelLabel }}</button>
+        <button #confirmButton type="button" class="btn-primary" [class.confirm-dialog__danger]="request.danger" (click)="service.answer(true)">
+          {{ request.confirmLabel }}
+        </button>
+      </div>
+    </div>
+  }
+</dialog>

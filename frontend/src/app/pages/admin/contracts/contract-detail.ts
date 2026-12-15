@@ -9,6 +9,7 @@ import { CONTRACT_PAYMENT_LABELS, Invoice, ISSUED_STATUSES } from "../../../core
 import { computeTotals, formatMoney, withoutBlankItems } from "../../../core/models/billing";
 import { ContractItemsEditor } from "../../../shared/contract-items-editor/contract-items-editor";
 import { PdfDialog } from "../../../shared/pdf-dialog/pdf-dialog";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 /**
  * Question posée quand les éléments changent et qu'un montant à payer existe déjà.
@@ -34,6 +35,7 @@ const toItemDraft = (item: ContractItem): ContractItem => ({
   styleUrl: "./contract-detail.scss"
 })
 export class ContractDetail implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly contractService = inject(ContractService);
   private readonly routeService = inject(RouteService);
@@ -195,8 +197,8 @@ export class ContractDetail implements OnInit {
   }
 
   /** Envoyé autrement (remis en main propre, poste...) : aucun courriel ne part. */
-  markSent(invoice: Invoice): Promise<void> {
-    if (!confirm("Marquer le contrat comme envoyé au client sans l'envoyer par courriel ? Le montant sera figé.")) return Promise.resolve();
+  async markSent(invoice: Invoice): Promise<void> {
+    if (!(await this.confirmDialog.ask({ message: "Marquer le contrat comme envoyé au client sans l'envoyer par courriel ? Le montant sera figé.", confirmLabel: "Marquer envoyé" }))) return;
     return this.invoiceAction(
       () => this.invoiceService.markSent(invoice.Id, this.dueDate || undefined),
       "Contrat marqué envoyé au client. Le montant est maintenant figé."
@@ -257,8 +259,8 @@ export class ContractDetail implements OnInit {
     }
   }
 
-  markPaid(invoice: Invoice): Promise<void> {
-    if (!confirm(`Marquer le contrat comme payé (${formatMoney(invoice.Amount)}) ?`)) return Promise.resolve();
+  async markPaid(invoice: Invoice): Promise<void> {
+    if (!(await this.confirmDialog.ask({ message: `Marquer le contrat comme payé (${formatMoney(invoice.Amount)}) ?`, confirmLabel: "Marquer payé" }))) return;
     return this.invoiceAction(() => this.invoiceService.markPaid(invoice.Id), "Contrat payé.");
   }
 

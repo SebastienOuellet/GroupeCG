@@ -4,6 +4,7 @@ import { Router, RouterLink } from "@angular/router";
 import { InvoiceService } from "../../../core/services/invoice.service";
 import { Invoice, INVOICE_STATUS_LABELS, INVOICE_TYPE_LABELS, ISSUED_STATUSES } from "../../../core/models/invoice.model";
 import { formatMoney } from "../../../core/models/billing";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 /** Statuts qui comptent dans le chiffre d'affaires : émises et non annulées. */
 const REVENUE_STATUSES = ["sent", "overdue", "paid"];
@@ -16,6 +17,7 @@ const cents = (value: string | number | null | undefined) => Math.round(Number(v
   templateUrl: "./invoices-list.html"
 })
 export class InvoicesList implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly invoiceService = inject(InvoiceService);
   private readonly router = inject(Router);
 
@@ -86,8 +88,8 @@ export class InvoicesList implements OnInit {
     this.router.navigate(["/factures", invoice.Id]);
   }
 
-  markPaid(invoice: Invoice): Promise<void> {
-    if (!confirm(`Marquer la facture ${invoice.InvoiceNumber} comme payée (${formatMoney(invoice.Amount)}) ?`)) return Promise.resolve();
+  async markPaid(invoice: Invoice): Promise<void> {
+    if (!(await this.confirmDialog.ask({ message: `Marquer la facture ${invoice.InvoiceNumber} comme payée (${formatMoney(invoice.Amount)}) ?`, confirmLabel: "Marquer payée" }))) return;
     return this.run(() => this.invoiceService.markPaid(invoice.Id));
   }
 

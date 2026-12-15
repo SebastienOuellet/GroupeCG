@@ -1,0 +1,63 @@
+:host {
+  display: contents;
+}
+
+.confirm-dialog {
+  width: min(440px, calc(100vw - 2rem));
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  color: var(--color-secondary);
+
+  &::backdrop {
+    background: rgba(5, 34, 97, 0.35);
+  }
+
+  &__panel {
+    padding: 1.25rem 1.5rem;
+  }
+
+  h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.125rem;
+    color: var(--color-primary);
+  }
+
+  &__message {
+    margin: 0 0 1.25rem;
+    line-height: 1.45;
+    white-space: pre-line;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+
+    button {
+      padding: 0.625rem 1.25rem;
+      font-size: 0.9375rem;
+    }
+  }
+
+  .confirm-dialog__danger {
+    background: #c0392b;
+
+    &:hover {
+      background: color-mix(in srgb, #c0392b 85%, #fff);
+    }
+  }
+}
+
+/* Téléphone (cabine du tracteur) : gros boutons pleine largeur, action principale en haut. */
+@media (max-width: 600px) {
+  .confirm-dialog__actions {
+    flex-direction: column-reverse;
+
+    button {
+      width: 100%;
+      padding: 0.875rem 1rem;
+    }
+  }
+}

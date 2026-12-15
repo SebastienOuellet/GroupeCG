@@ -12,6 +12,7 @@ import { AvailableVehicle } from "../../../core/models/vehicle.model";
 import { timeAgo } from "../../../core/utils/time-ago";
 import { RunMap, RunMapPoint, RunMapStop, RunMapTractor } from "./run-map";
 import { GpsStatusCard } from "./gps-status-card";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 /** Rafraîchit la tournée (signal GPS, arrêts faits automatiquement) pendant qu'elle est ouverte. */
 const REFRESH_MS = 15_000;
@@ -26,6 +27,7 @@ type RunView = "list" | "map";
   styleUrl: "./route-run-page.scss"
 })
 export class RouteRunPage implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly routeParam = inject(ActivatedRoute);
   private readonly routeRunService = inject(RouteRunService);
   private readonly router = inject(Router);
@@ -146,7 +148,7 @@ export class RouteRunPage implements OnInit {
   }
 
   async startRoute(): Promise<void> {
-    if (!confirm("Démarrer la tournée ? Un avis sera envoyé aux résidents de cette route.")) return;
+    if (!(await this.confirmDialog.ask({ title: "Démarrer la tournée", message: "Un avis sera envoyé aux résidents de cette route.", confirmLabel: "Démarrer" }))) return;
     this.busy.set(true);
     this.error.set(null);
     try {
@@ -184,7 +186,7 @@ export class RouteRunPage implements OnInit {
   async completeRoute(): Promise<void> {
     const run = this.run();
     if (!run) return;
-    if (!confirm("Terminer la tournée ?")) return;
+    if (!(await this.confirmDialog.ask({ message: "Terminer la tournée ?", confirmLabel: "Terminer" }))) return;
     this.busy.set(true);
     this.error.set(null);
     try {

@@ -7,6 +7,7 @@ import { UserService } from "../../../core/user.service";
 import { ManagedUser, OPERATOR_CAPABLE_ROLES } from "../../../core/models/user.model";
 import { VehicleService } from "../../../core/services/vehicle.service";
 import { Vehicle } from "../../../core/models/vehicle.model";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 @Component({
   selector: "app-routes-list",
@@ -14,6 +15,7 @@ import { Vehicle } from "../../../core/models/vehicle.model";
   templateUrl: "./routes-list.html"
 })
 export class RoutesList implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly routeService = inject(RouteService);
   private readonly userService = inject(UserService);
   private readonly vehicleService = inject(VehicleService);
@@ -83,7 +85,7 @@ export class RoutesList implements OnInit {
   }
 
   async deactivate(route: RouteModel): Promise<void> {
-    if (!confirm(`Désactiver la route « ${route.Name} » ?`)) return;
+    if (!(await this.confirmDialog.ask({ message: `Désactiver la route « ${route.Name} » ?`, confirmLabel: "Désactiver", danger: true }))) return;
     try {
       await this.routeService.deactivateRoute(route.Id);
       await this.load();

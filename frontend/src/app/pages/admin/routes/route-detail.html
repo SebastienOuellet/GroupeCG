@@ -63,7 +63,7 @@
       <div class="route-list__toolbar">
         <label class="form-field route-list__season">
           <span>Saison</span>
-          <select [value]="season()" (change)="selectSeason($any($event.target).value)">
+          <select [value]="season()" (change)="selectSeason($any($event.target))">
             @for (year of seasons(); track year) {
               <option [value]="year">{{ year }}-{{ year + 1 }}</option>
             }

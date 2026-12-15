@@ -3,6 +3,7 @@ import { FormsModule } from "@angular/forms";
 import { TemplateService } from "../../../core/services/template.service";
 import { NotificationTemplate } from "../../../core/models/notification.model";
 import { calculateSmsSegments, SmsSegmentInfo } from "../../../core/utils/sms-segments";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 @Component({
   selector: "app-templates-list",
@@ -10,6 +11,7 @@ import { calculateSmsSegments, SmsSegmentInfo } from "../../../core/utils/sms-se
   templateUrl: "./templates-list.html"
 })
 export class TemplatesList implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly templateService = inject(TemplateService);
 
   readonly templates = signal<NotificationTemplate[]>([]);
@@ -72,7 +74,7 @@ export class TemplatesList implements OnInit {
   }
 
   async deactivate(template: NotificationTemplate): Promise<void> {
-    if (!confirm(`Désactiver le modèle « ${template.Name} » ?`)) return;
+    if (!(await this.confirmDialog.ask({ message: `Désactiver le modèle « ${template.Name} » ?`, confirmLabel: "Désactiver", danger: true }))) return;
     try {
       await this.templateService.deactivateTemplate(template.Id);
       await this.load();

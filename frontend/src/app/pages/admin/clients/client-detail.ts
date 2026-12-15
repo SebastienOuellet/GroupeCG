@@ -17,6 +17,7 @@ import { InvoiceService } from "../../../core/services/invoice.service";
 import { CONTRACT_PAYMENT_LABELS, Invoice, INVOICE_STATUS_LABELS } from "../../../core/models/invoice.model";
 import { contractAmount, formatMoney } from "../../../core/models/billing";
 import { Contract } from "../../../core/models/domain.model";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 /** Contrats qui utilisent encore l'adresse (miroir du backend) : bloquent la désactivation. */
 const BLOCKING_CONTRACT_STATUSES: ContractStatus[] = ["draft", "active"];
@@ -29,6 +30,7 @@ const LOCATION_FIELDS = ["CivicNumber", "Street", "City", "PostalCode"] as const
   templateUrl: "./client-detail.html"
 })
 export class ClientDetail implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly clientService = inject(ClientService);
@@ -119,7 +121,7 @@ export class ClientDetail implements OnInit {
   }
 
   async deactivateClient(): Promise<void> {
-    if (!confirm("Désactiver ce client ?")) return;
+    if (!(await this.confirmDialog.ask({ message: "Désactiver ce client ?", confirmLabel: "Désactiver", danger: true }))) return;
     try {
       await this.clientService.deactivateClient(this.clientId);
       await this.router.navigate(["/clients"]);
@@ -181,7 +183,7 @@ export class ClientDetail implements OnInit {
   }
 
   async deactivateAddress(address: ServiceAddress): Promise<void> {
-    if (!confirm(`Désactiver l'adresse ${this.addressLabel(address)} ?`)) return;
+    if (!(await this.confirmDialog.ask({ message: `Désactiver l'adresse ${this.addressLabel(address)} ?`, confirmLabel: "Désactiver", danger: true }))) return;
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -298,7 +300,7 @@ export class ClientDetail implements OnInit {
   }
 
   async removeTenant(tenant: Tenant): Promise<void> {
-    if (!confirm("Retirer ce locataire ?")) return;
+    if (!(await this.confirmDialog.ask({ message: "Retirer ce locataire ?", confirmLabel: "Retirer", danger: true }))) return;
     try {
       await this.tenantService.deactivateTenant(tenant.Id);
       await this.load();

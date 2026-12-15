@@ -14,6 +14,7 @@ import {
 } from "../../../core/models/user.model";
 import { generateReadablePassword } from "../../../core/utils/password-generator";
 import { SettingsTabs } from "./settings-tabs/settings-tabs";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 /** Identifiants à communiquer à l'utilisateur, affichés une seule fois après l'action. */
 interface CredentialsNotice {
@@ -29,6 +30,7 @@ interface CredentialsNotice {
   templateUrl: "./users-settings.html"
 })
 export class UsersSettings implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly userService = inject(UserService);
   private readonly authStore = inject(AuthStore);
 
@@ -142,7 +144,7 @@ export class UsersSettings implements OnInit {
     if (role === user.Role) return;
 
     const label = user.Name || user.Email;
-    if (!confirm(`Changer le rôle de ${label} : ${this.roleLabels[user.Role]} → ${this.roleLabels[role]} ?`)) {
+    if (!(await this.confirmDialog.ask({ message: `Changer le rôle de ${label} : ${this.roleLabels[user.Role]} → ${this.roleLabels[role]} ?`, confirmLabel: "Changer le rôle" }))) {
       select.value = user.Role;
       return;
     }

@@ -11,6 +11,7 @@ import { AddressAutocomplete } from "../../../shared/address-autocomplete/addres
 import { RouteOptimizationSettings } from "../../../core/models/setting.model";
 import { PinMove, RouteMap, RouteMapEndpoint, RouteMapStop } from "./route-map/route-map";
 import { OptimizationProposalPanel } from "./optimization-proposal/optimization-proposal";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 /** Contrats qui font partie de la tournée (actifs) ou le feront (brouillons, ex. après le roulement). */
 const ORDERABLE_STATUSES: ContractStatus[] = ["active", "draft"];
@@ -62,6 +63,7 @@ const labelFromResolved = (r: ResolvedAddress): string => `${r.CivicNumber} ${r.
   styleUrl: "./route-detail.scss"
 })
 export class RouteDetail implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly routeService = inject(RouteService);
   private readonly settingService = inject(SettingService);
@@ -299,7 +301,7 @@ export class RouteDetail implements OnInit {
   async optimize(): Promise<void> {
     const season = this.season();
     if (season === null) return;
-    if (this.dirty() && !this.proposal() && !confirm("L'ordre modifié n'est pas enregistré. Le remplacer par la proposition de l'optimiseur ?")) return;
+    if (this.dirty() && !this.proposal() && !(await this.confirmDialog.ask({ message: "L'ordre modifié n'est pas enregistré. Le remplacer par la proposition de l'optimiseur ?", confirmLabel: "Remplacer" }))) return;
     this.optimizing.set(true);
     this.error.set(null);
     this.info.set(null);
@@ -331,8 +333,12 @@ export class RouteDetail implements OnInit {
     }
   }
 
-  selectSeason(value: string): void {
-    if (this.dirty() && !confirm("Abandonner l'ordre non enregistré ?")) return;
+  async selectSeason(select: HTMLSelectElement): Promise<void> {
+    const value = select.value;
+    if (this.dirty() && !(await this.confirmDialog.ask({ message: "Abandonner l'ordre non enregistré ?", confirmLabel: "Abandonner", danger: true }))) {
+      select.value = String(this.season());
+      return;
+    }
     this.season.set(Number(value));
     this.resetOrder();
   }
@@ -394,8 +400,8 @@ export class RouteDetail implements OnInit {
   readonly canOptimize = computed(() => this.endpoint() !== null && this.order().length >= 2);
 
   /** Garde de sortie (route Angular) : ne pas perdre un réordonnancement de 100 arrêts. */
-  confirmLeave(): boolean {
-    return !this.dirty() || confirm("L'ordre modifié n'est pas enregistré. Quitter quand même ?");
+  confirmLeave(): boolean | Promise<boolean> {
+    return !this.dirty() || this.confirmDialog.ask({ message: "L'ordre modifié n'est pas enregistré. Quitter quand même ?", confirmLabel: "Quitter", danger: true });
   }
 
   /* ---------------- Point d'attache ---------------- */
@@ -467,7 +473,7 @@ export class RouteDetail implements OnInit {
   /** Adresses sans coordonnées ou sans PlaceId : recherche Google par texte (facturée, sur demande seulement). */
   async locateMissing(): Promise<void> {
     const targets = this.needsLocating();
-    if (!targets.length || !confirm(`Localiser ${targets.length} adresse(s) avec Google ?`)) return;
+    if (!targets.length || !(await this.confirmDialog.ask({ message: `Localiser ${targets.length} adresse(s) avec Google ?`, confirmLabel: "Localiser" }))) return;
     this.locating.set(true);
     this.error.set(null);
     const notFound: string[] = [];
@@ -494,7 +500,7 @@ export class RouteDetail implements OnInit {
     const contract = this.order().find((c) => c.Id === move.id);
     const address = contract?.ServiceAddress;
     if (!contract || !address) return;
-    if (!confirm(`Déplacer le pin de ${this.addressLabel(contract)} ici ?`)) {
+    if (!(await this.confirmDialog.ask({ message: `Déplacer le pin de ${this.addressLabel(contract)} ici ?`, confirmLabel: "Déplacer" }))) {
       this.order.set([...this.order()]); // redessine au bon endroit
       return;
     }

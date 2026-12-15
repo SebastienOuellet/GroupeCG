@@ -10,6 +10,7 @@ import { ContactForm } from "../../../shared/contact-form/contact-form";
 import { NoticeStatus } from "../../../shared/notice-status/notice-status";
 
 import { PortalTrackingCard } from "./portal-tracking-card";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 @Component({
   selector: "app-portal-manage",
   imports: [FormsModule, ContactForm, NoticeStatus, PortalTrackingCard],
@@ -17,6 +18,7 @@ import { PortalTrackingCard } from "./portal-tracking-card";
   styleUrl: "./portal-manage.scss"
 })
 export class PortalManage implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly portalApi = inject(PortalApiService);
   private readonly session = inject(PortalSessionService);
   private readonly router = inject(Router);
@@ -80,7 +82,7 @@ export class PortalManage implements OnInit {
   }
 
   async removeTenant(tenant: Tenant): Promise<void> {
-    if (!confirm("Retirer cette personne de la liste des avis ?")) return;
+    if (!(await this.confirmDialog.ask({ message: "Retirer cette personne de la liste des avis ?", confirmLabel: "Retirer", danger: true }))) return;
     try {
       await this.portalApi.delete(`tenants/${tenant.Id}`);
       await this.load();

@@ -10,6 +10,7 @@ import { contractAmount, formatMoney, withoutBlankItems } from "../../../core/mo
 import { ContractItemsEditor } from "../../../shared/contract-items-editor/contract-items-editor";
 import { ClientQuickCreate, QuickCreateResult } from "../clients/client-quick-create/client-quick-create";
 import { ClientPicker } from "../clients/client-picker/client-picker";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 type QuickCreateMode = "client" | "address";
 
@@ -19,6 +20,7 @@ type QuickCreateMode = "client" | "address";
   templateUrl: "./contracts-list.html"
 })
 export class ContractsList implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly contractService = inject(ContractService);
   private readonly clientService = inject(ClientService);
   private readonly routeService = inject(RouteService);
@@ -158,7 +160,7 @@ export class ContractsList implements OnInit {
 
   async rollover(): Promise<void> {
     const fromYear = this.filters.seasonYear ? Number(this.filters.seasonYear) : this.currentYear;
-    if (!confirm(`Générer les contrats de la saison ${fromYear + 1}-${fromYear + 2} à partir des contrats actifs de ${fromYear}-${fromYear + 1} ?`)) {
+    if (!(await this.confirmDialog.ask({ message: `Générer les contrats de la saison ${fromYear + 1}-${fromYear + 2} à partir des contrats actifs de ${fromYear}-${fromYear + 1} ?`, confirmLabel: "Générer" }))) {
       return;
     }
     this.error.set(null);

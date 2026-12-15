@@ -7,6 +7,7 @@ import { ContractItem } from "../../../core/models/domain.model";
 import { Invoice, INVOICE_STATUS_LABELS, INVOICE_TYPE_LABELS, ISSUED_STATUSES } from "../../../core/models/invoice.model";
 import { formatMoney, withoutBlankItems } from "../../../core/models/billing";
 import { ContractItemsEditor } from "../../../shared/contract-items-editor/contract-items-editor";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 @Component({
   selector: "app-invoice-detail",
@@ -15,6 +16,7 @@ import { ContractItemsEditor } from "../../../shared/contract-items-editor/contr
   styleUrl: "./invoice-detail.scss"
 })
 export class InvoiceDetail implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly invoiceService = inject(InvoiceService);
   private readonly contractService = inject(ContractService);
@@ -114,13 +116,13 @@ export class InvoiceDetail implements OnInit {
     );
   }
 
-  markPaid(invoice: Invoice): Promise<void> {
-    if (!confirm(`Marquer la facture ${invoice.InvoiceNumber} comme payée (${formatMoney(invoice.Amount)}) ?`)) return Promise.resolve();
+  async markPaid(invoice: Invoice): Promise<void> {
+    if (!(await this.confirmDialog.ask({ message: `Marquer la facture ${invoice.InvoiceNumber} comme payée (${formatMoney(invoice.Amount)}) ?`, confirmLabel: "Marquer payée" }))) return;
     return this.run(() => this.invoiceService.markPaid(this.invoiceId), "Facture payée.");
   }
 
-  cancel(invoice: Invoice): Promise<void> {
-    if (!confirm(`Annuler la facture ${invoice.InvoiceNumber} ? Elle restera dans l'historique avec le statut « Annulée ».`)) return Promise.resolve();
+  async cancel(invoice: Invoice): Promise<void> {
+    if (!(await this.confirmDialog.ask({ message: `Annuler la facture ${invoice.InvoiceNumber} ? Elle restera dans l'historique avec le statut « Annulée ».`, confirmLabel: "Annuler la facture", cancelLabel: "Retour", danger: true }))) return;
     return this.run(() => this.invoiceService.cancelInvoice(this.invoiceId), "Facture annulée.");
   }
 }

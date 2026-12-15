@@ -6,6 +6,7 @@ import { timeAgo } from "../../../core/utils/time-ago";
 import { SettingsTabs } from "./settings-tabs/settings-tabs";
 import { SettingService } from "../../../core/services/setting.service";
 import { TrackingSettings } from "../../../core/models/setting.model";
+import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 
 /** Jeton tout juste généré : montré une seule fois avec les réglages à copier dans Traccar Client. */
 interface TokenNotice {
@@ -23,6 +24,7 @@ interface TokenNotice {
   templateUrl: "./vehicles-settings.html"
 })
 export class VehiclesSettings implements OnInit {
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly vehicleService = inject(VehicleService);
   private readonly settingService = inject(SettingService);
 
@@ -133,7 +135,7 @@ export class VehiclesSettings implements OnInit {
   }
 
   async generateToken(vehicle: Vehicle, confirmReplace = true): Promise<void> {
-    if (confirmReplace && vehicle.HasToken && !confirm(`Générer un nouveau jeton pour « ${vehicle.Name} » ? L'appareil actuel cessera d'envoyer ses positions tant qu'il n'aura pas le nouveau.`)) {
+    if (confirmReplace && vehicle.HasToken && !(await this.confirmDialog.ask({ message: `Générer un nouveau jeton pour « ${vehicle.Name} » ? L'appareil actuel cessera d'envoyer ses positions tant qu'il n'aura pas le nouveau.`, confirmLabel: "Générer" }))) {
       return;
     }
     this.error.set(null);
@@ -149,7 +151,7 @@ export class VehiclesSettings implements OnInit {
   }
 
   async setActive(vehicle: Vehicle, isActive: boolean): Promise<void> {
-    if (!isActive && !confirm(`Désactiver « ${vehicle.Name} » ? Ses positions seront refusées.`)) return;
+    if (!isActive && !(await this.confirmDialog.ask({ message: `Désactiver « ${vehicle.Name} » ? Ses positions seront refusées.`, confirmLabel: "Désactiver", danger: true }))) return;
     this.error.set(null);
     try {
       await this.vehicleService.updateVehicle(vehicle.Id, { IsActive: isActive });
