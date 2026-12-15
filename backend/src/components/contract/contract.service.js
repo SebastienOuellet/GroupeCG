@@ -10,7 +10,7 @@ import * as invoiceService from "../invoice/invoice.service.js";
 import { CONTRACT_INVOICE_ACTION, CONTRACT_INVOICE_ACTIONS, INVOICE_ISSUED_STATUSES, INVOICE_STATUS, INVOICE_TYPE } from "../invoice/invoice.constants.js";
 import { computeTotals, normalizeLineItems } from "../invoice/invoice.money.js";
 
-const { Contract, ContractItem, Client, ServiceAddress, Route, Invoice, InvoiceLine, sequelize, Sequelize } = db;
+const { Contract, ContractItem, Client, ServiceAddress, Route, Invoice, InvoiceLine, RouteRunStop, sequelize, Sequelize } = db;
 const { Op } = Sequelize;
 
 const DEFAULT_ITEM_DESCRIPTION = "Déneigement saisonnier";
@@ -42,14 +42,22 @@ const replaceItems = async (contract, items, transaction) => {
  * Construit la référence FolloSOFT `YY-XXXX` : 2 derniers chiffres de l'année
  * de début de saison + numéro stable du client. Si le client a déjà un contrat
  * cette saison (multi-adresses), suffixe incrémental: `26-1001-2`, `26-1001-3`.
+ * Basé sur le plus grand suffixe existant (pas le nombre de contrats) : après
+ * la suppression d'un contrat, on ne réattribue jamais une référence déjà prise.
  */
 const buildReference = async (seasonStartYear, clientNumber, transaction) => {
   const base = `${String(seasonStartYear).slice(-2)}-${clientNumber}`;
-  const existing = await Contract.count({
+  const existing = await Contract.findAll({
     where: { Reference: { [Op.or]: [base, { [Op.like]: `${base}-%` }] } },
+    attributes: ["Reference"],
     transaction
   });
-  return existing === 0 ? base : `${base}-${existing + 1}`;
+  if (existing.length === 0) return base;
+  const maxSuffix = existing.reduce((max, { Reference }) => {
+    const suffix = Reference === base ? 1 : Number(Reference.slice(base.length + 1));
+    return Number.isInteger(suffix) && suffix > max ? suffix : max;
+  }, 1);
+  return `${base}-${maxSuffix + 1}`;
 };
 
 const nextContractNumber = async (transaction) => {
@@ -159,7 +167,7 @@ export const createContract = async (contractInfo) => {
  * Une facture payée n'est jamais touchée.
  *
  * Règles automatiques : contrat activé sans facture → facture générée ;
- * contrat annulé → facture brouillon annulée (une facture envoyée reste, à régler à la main).
+ * contrat annulé → facture non payée annulée (brouillon ou envoyée ; une facture payée reste).
  *
  * Retourne le contrat + `InvoiceSync` { action, invoiceNumber } pour informer l'interface.
  */
@@ -199,7 +207,7 @@ export const updateContract = async (id, contractInfo) => {
     let action = "unchanged";
 
     if (contract.Status === CONTRACT_STATUS.CANCELLED && previousStatus !== CONTRACT_STATUS.CANCELLED) {
-      if (invoice?.Status === INVOICE_STATUS.DRAFT) {
+      if (invoice && invoice.Status !== INVOICE_STATUS.PAID) {
         await invoiceService.cancelInvoice(invoice.Id, { transaction });
         action = "cancelled";
       }
@@ -237,21 +245,81 @@ export const getItemSuggestions = async () => {
   return rows.map((row) => row.Description);
 };
 
+/**
+ * Annule un contrat : il sort des routes, des tournées et des notifications,
+ * mais reste dans l'historique (passages, paiements).
+ *
+ * Paiement en cours :
+ *  - brouillon ou envoyé non payé → annulé (une facture envoyée ne se modifie
+ *    pas : on l'annule, elle garde son numéro dans l'historique) ;
+ *  - payé → laissé tel quel (remboursement éventuel à régler à la main).
+ *
+ * Retourne le contrat + `InvoiceSync` { action, invoiceNumber }.
+ */
 export const cancelContract = async (id) => {
   return sequelize.transaction(async (transaction) => {
     const contract = await Contract.findByPk(id, { transaction });
     if (!contract) {
       throw new NotFoundError("Contrat introuvable.");
     }
+    if (contract.Status === CONTRACT_STATUS.CANCELLED) {
+      throw new ConflictError(`Le contrat ${contract.Reference} est déjà annulé.`);
+    }
     contract.Status = CONTRACT_STATUS.CANCELLED;
     await contract.save({ transaction });
 
     const invoice = await invoiceService.getActiveInvoiceForContract(contract.Id, transaction);
-    if (invoice?.Status === INVOICE_STATUS.DRAFT) {
+    let action = "unchanged";
+    if (invoice && invoice.Status !== INVOICE_STATUS.PAID) {
       await invoiceService.cancelInvoice(invoice.Id, { transaction });
+      action = "cancelled";
+    } else if (invoice) {
+      action = "paid";
     }
-    logger.info(`Contrat annulé | ${contract.Reference}`);
-    return contract;
+    logger.info(`Contrat annulé | ${contract.Reference}${action === "cancelled" ? ` - facture ${invoice.InvoiceNumber} annulée` : ""}`);
+
+    const result = (await getContractById(contract.Id, transaction)).toJSON();
+    result.InvoiceSync = { action, invoiceNumber: invoice?.InvoiceNumber ?? null };
+    return result;
+  });
+};
+
+/**
+ * Supprime définitivement un contrat créé par erreur. Refusé dès qu'il a une
+ * trace à conserver : un paiement envoyé au client ou payé (même annulé
+ * depuis : il a existé pour le client et la comptabilité) ou un passage
+ * de tournée. Dans ces cas, on annule le contrat.
+ * Les brouillons de paiement jamais envoyés sont supprimés avec lui.
+ */
+export const deleteContract = async (id) => {
+  return sequelize.transaction(async (transaction) => {
+    const contract = await Contract.findByPk(id, { transaction });
+    if (!contract) {
+      throw new NotFoundError("Contrat introuvable.");
+    }
+
+    const invoices = await Invoice.findAll({ where: { ContractId: contract.Id }, transaction });
+    const issued = invoices.find((invoice) => invoice.IssuedAt || ![INVOICE_STATUS.DRAFT, INVOICE_STATUS.CANCELLED].includes(invoice.Status));
+    if (issued) {
+      throw new ConflictError(`Le contrat ${contract.Reference} a été envoyé au client (N° ${issued.InvoiceNumber}) : il ne peut pas être supprimé. Annulez-le plutôt.`);
+    }
+    const stops = await RouteRunStop.count({ where: { ContractId: contract.Id }, transaction });
+    if (stops > 0) {
+      throw new ConflictError(`Le contrat ${contract.Reference} a déjà des passages de tournée : il ne peut pas être supprimé. Annulez-le plutôt.`);
+    }
+
+    const invoiceIds = invoices.map((invoice) => invoice.Id);
+    if (invoiceIds.length > 0) {
+      // Un brouillon remplaçant pointe vers l'ancien : on détache avant de supprimer
+      await Invoice.update({ ReplacesInvoiceId: null }, { where: { ReplacesInvoiceId: invoiceIds }, transaction });
+      await InvoiceLine.destroy({ where: { InvoiceId: invoiceIds }, transaction });
+      await Invoice.destroy({ where: { Id: invoiceIds }, transaction });
+    }
+    await ContractItem.destroy({ where: { ContractId: contract.Id }, transaction });
+    await contract.destroy({ transaction });
+
+    logger.info(`Contrat supprimé | ${contract.Reference} (#${contract.ContractNumber})${invoiceIds.length ? ` - ${invoiceIds.length} brouillon(s) de paiement supprimé(s)` : ""}`);
+    return { deleted: true, reference: contract.Reference };
   });
 };
 

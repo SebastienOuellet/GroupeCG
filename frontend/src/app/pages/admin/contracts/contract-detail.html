@@ -96,6 +96,9 @@
 
     @if (activeInvoice(); as inv) {
       <div class="payment">
+        @if (isFree()) {
+          <p class="form-hint">Contrat à 0 $ (démo ou sans frais) : rien à percevoir. Il suit les routes, les tournées et les avis comme les autres.</p>
+        }
         <dl class="payment__totals">
           <dt>Sous-total</dt>
           <dd>{{ formatMoney(inv.Subtotal) }}</dd>
@@ -178,6 +181,31 @@
         </table>
       </details>
     }
+  </div>
+
+  <div class="card danger-zone">
+    <h2>Annuler ou supprimer</h2>
+    @if (c.Status === "cancelled") {
+      <p class="form-hint">Ce contrat est annulé. Pour le réactiver, changez son statut dans « Modifier ».</p>
+    } @else {
+      <p class="form-hint">
+        Annuler retire le contrat de sa route, des tournées et des avis ; il reste dans l'historique.
+        Un montant envoyé mais non payé est annulé (il ne se modifie pas) ; un montant payé est conservé.
+      </p>
+    }
+    @if (canDelete()) {
+      <p class="form-hint">Rien n'a été envoyé au client : le contrat peut aussi être supprimé définitivement (contrat créé par erreur).</p>
+    } @else {
+      <p class="form-hint">Le contrat a été envoyé au client : il ne peut plus être supprimé, seulement annulé.</p>
+    }
+    <div class="danger-zone__actions">
+      @if (c.Status !== "cancelled") {
+        <button type="button" class="btn-danger" (click)="cancelContract()" [disabled]="saving()">Annuler le contrat</button>
+      }
+      @if (canDelete()) {
+        <button type="button" class="btn-danger" (click)="deleteContract()" [disabled]="saving()">Supprimer le contrat</button>
+      }
+    </div>
   </div>
 
   <app-pdf-dialog #sendDialog heading="Envoyer le contrat au client" [pdf]="previewPdf()" (closed)="sendDialogOpen.set(false)">

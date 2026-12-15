@@ -83,7 +83,7 @@ export interface ContractItem {
 export type ContractInvoiceAction = "none" | "update" | "replace";
 
 export interface InvoiceSync {
-  action: "unchanged" | "updated" | "replaced" | "created" | "cancelled";
+  action: "unchanged" | "updated" | "replaced" | "created" | "cancelled" | "paid";
   invoiceNumber: string | null;
 }
 

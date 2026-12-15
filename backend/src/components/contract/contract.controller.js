@@ -50,6 +50,14 @@ const cancelContract = async (req, res, next) => {
   }
 };
 
+const deleteContract = async (req, res, next) => {
+  try {
+    res.status(200).json(await contractService.deleteContract(req.params.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getItemSuggestions = async (req, res, next) => {
   try {
     res.status(200).json(await contractService.getItemSuggestions());
@@ -99,6 +107,7 @@ export const contractController = {
     { method: "GET", url: "/:id/document", middleware: [adminOnly, getContractDocument], authRequired: true },
     { method: "POST", url: "/:id/send", middleware: [adminOnly, sendContractToClient], authRequired: true },
     { method: "PUT", url: "/:id", middleware: [adminOnly, updateContract], authRequired: true },
-    { method: "DELETE", url: "/:id", middleware: [adminOnly, cancelContract], authRequired: true }
+    { method: "POST", url: "/:id/cancel", middleware: [adminOnly, cancelContract], authRequired: true },
+    { method: "DELETE", url: "/:id", middleware: [adminOnly, deleteContract], authRequired: true }
   ]
 };

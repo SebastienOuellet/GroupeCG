@@ -65,7 +65,8 @@ export const normalizeLineItems = (items, emptyMessage = "Au moins une ligne est
     if (!description) throw new BadRequestError(`${position} : la description est requise.`);
     if (description.length > MAX_DESCRIPTION_LENGTH) throw new BadRequestError(`${position} : description trop longue (${MAX_DESCRIPTION_LENGTH} car. max).`);
     if (!Number.isFinite(quantity) || quantity <= 0) throw new BadRequestError(`${position} : la quantité doit être supérieure à 0.`);
-    if (item.UnitPrice === "" || item.UnitPrice === null || !Number.isFinite(unitPrice) || unitPrice < 0) throw new BadRequestError(`${position} : prix invalide.`);
+    if (isBlank(item.UnitPrice)) throw new BadRequestError(`${position} : prix requis (inscrivez 0 pour un élément sans frais).`);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new BadRequestError(`${position} : prix invalide.`);
 
     return { Description: description, Quantity: quantity.toFixed(2), UnitPrice: unitPrice.toFixed(2), SortOrder: index };
   });

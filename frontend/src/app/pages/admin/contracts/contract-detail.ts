@@ -1,6 +1,6 @@
 import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from "@angular/core";
 import { FormsModule } from "@angular/forms";
-import { ActivatedRoute, RouterLink } from "@angular/router";
+import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { ContractService } from "../../../core/services/contract.service";
 import { RouteService } from "../../../core/services/route.service";
 import { InvoiceService } from "../../../core/services/invoice.service";
@@ -37,6 +37,7 @@ const toItemDraft = (item: ContractItem): ContractItem => ({
 export class ContractDetail implements OnInit {
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly contractService = inject(ContractService);
   private readonly routeService = inject(RouteService);
   private readonly invoiceService = inject(InvoiceService);
@@ -63,6 +64,16 @@ export class ContractDetail implements OnInit {
     [...this.invoices()].sort((a, b) => b.Id - a.Id).find((invoice) => invoice.Status !== "cancelled") ?? null
   );
   readonly cancelledInvoices = computed(() => this.invoices().filter((invoice) => invoice.Status === "cancelled"));
+
+  /**
+   * Suppression possible tant que rien n'a été envoyé au client (même annulé depuis).
+   * Le serveur vérifie aussi les passages de tournée.
+   */
+  readonly canDelete = computed(() =>
+    this.invoices().every((invoice) => !invoice.IssuedAt && (invoice.Status === "draft" || invoice.Status === "cancelled"))
+  );
+  /** Contrat à 0 $ (démo, contrat gratuit) : rien à percevoir. */
+  readonly isFree = computed(() => Number(this.activeInvoice()?.Amount ?? this.contract()?.Price ?? -1) === 0);
 
   readonly statusLabels = CONTRACT_PAYMENT_LABELS;
   /** Le client a choisi de ne pas mettre à jour le montant après une modification des éléments. */
@@ -164,7 +175,7 @@ export class ContractDetail implements OnInit {
       case "created":
         return `Contrat enregistré. Montant à payer établi (N° ${number}).`;
       case "cancelled":
-        return "Contrat annulé. Le montant à payer (non envoyé) a été annulé.";
+        return `Contrat annulé. Le montant à payer (N° ${number}) a été annulé.`;
       default:
         return paidInvoice
           ? "Contrat enregistré. Le contrat est déjà payé : le montant payé n'a pas été modifié."
@@ -262,6 +273,70 @@ export class ContractDetail implements OnInit {
   async markPaid(invoice: Invoice): Promise<void> {
     if (!(await this.confirmDialog.ask({ message: `Marquer le contrat comme payé (${formatMoney(invoice.Amount)}) ?`, confirmLabel: "Marquer payé" }))) return;
     return this.invoiceAction(() => this.invoiceService.markPaid(invoice.Id), "Contrat payé.");
+  }
+
+  /** Annuler : le contrat reste dans l'historique ; son montant non payé est annulé. */
+  async cancelContract(): Promise<void> {
+    const contract = this.contract();
+    if (!contract) return;
+    const invoice = this.activeInvoice();
+    const consequence =
+      !invoice ? ""
+      : invoice.Status === "paid" ? ` Il est déjà payé (${formatMoney(invoice.Amount)}) : le paiement reste, un remboursement se règle à part.`
+      : invoice.Status === "draft" ? " Le montant à payer (pas encore envoyé) sera annulé."
+      : ` Le montant envoyé au client (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}) sera annulé et conservé dans l'historique.`;
+    const confirmed = await this.confirmDialog.ask({
+      title: "Annuler le contrat",
+      message: `Annuler le contrat ${contract.Reference} ? Il sera retiré de sa route, des tournées et des avis aux résidents.${consequence}`,
+      confirmLabel: "Annuler le contrat",
+      cancelLabel: "Retour",
+      danger: true
+    });
+    if (!confirmed) return;
+
+    this.saving.set(true);
+    this.error.set(null);
+    this.info.set(null);
+    try {
+      const updated = await this.contractService.cancelContract(this.contractId);
+      this.applyContract(updated);
+      await this.reloadInvoices();
+      const sync = updated.InvoiceSync;
+      this.info.set(
+        sync?.action === "cancelled" ? `Contrat annulé. Le montant à payer (N° ${sync.invoiceNumber}) a été annulé.`
+        : sync?.action === "paid" ? "Contrat annulé. Il était déjà payé : le paiement est conservé."
+        : "Contrat annulé."
+      );
+    } catch (e) {
+      this.error.set((e as Error).message);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Supprimer : définitif, réservé aux contrats jamais envoyés au client (créés par erreur). */
+  async deleteContract(): Promise<void> {
+    const contract = this.contract();
+    if (!contract) return;
+    const confirmed = await this.confirmDialog.ask({
+      title: "Supprimer le contrat",
+      message: `Supprimer définitivement le contrat ${contract.Reference} ? Ses éléments et son montant à payer (jamais envoyé) seront effacés. Cette action est irréversible.`,
+      confirmLabel: "Supprimer",
+      cancelLabel: "Retour",
+      danger: true
+    });
+    if (!confirmed) return;
+
+    this.saving.set(true);
+    this.error.set(null);
+    this.info.set(null);
+    try {
+      await this.contractService.deleteContract(this.contractId);
+      void this.router.navigate(["/contrats"]);
+    } catch (e) {
+      this.error.set((e as Error).message);
+      this.saving.set(false);
+    }
   }
 
   isIssued(invoice: Invoice): boolean {

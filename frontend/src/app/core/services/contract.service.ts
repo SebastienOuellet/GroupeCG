@@ -48,8 +48,14 @@ export class ContractService {
     return this.api.put<Contract>(`contract/${id}`, contract);
   }
 
+  /** Annule le contrat ; son paiement non payé (brouillon ou envoyé) est annulé aussi. */
   cancelContract(id: number): Promise<Contract> {
-    return this.api.delete<Contract>(`contract/${id}`);
+    return this.api.post<Contract>(`contract/${id}/cancel`, {});
+  }
+
+  /** Suppression définitive : seulement si rien n'a été envoyé au client ni passé en tournée. */
+  deleteContract(id: number): Promise<{ deleted: boolean; reference: string }> {
+    return this.api.delete<{ deleted: boolean; reference: string }>(`contract/${id}`);
   }
 
   /** PDF du contrat. `dueDate` : échéance à afficher tant que le contrat n'est pas envoyé. */

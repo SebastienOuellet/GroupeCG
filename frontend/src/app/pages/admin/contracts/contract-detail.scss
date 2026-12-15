@@ -148,3 +148,19 @@
     min-height: 44px;
   }
 }
+
+.danger-zone {
+  border-color: rgba(192, 57, 43, 0.35);
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  @media (max-width: 720px) {
+    &__actions > button {
+      flex: 1 1 100%;
+    }
+  }
+}
