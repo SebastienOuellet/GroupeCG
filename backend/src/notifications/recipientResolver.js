@@ -1,6 +1,7 @@
 import db from "../../models/index.js";
 import { BadRequestError } from "../errors/Errors.js";
 import { CONTRACT_STATUS } from "../components/contract/contract.constants.js";
+import { normalizeAddress } from "../components/consent/consent.service.js";
 import { CHANNELS, RECIPIENT_TYPES, TARGET_TYPES } from "../components/notification/notification.constants.js";
 
 const { Contract, Client, ServiceAddress, Tenant, SuppressedContact } = db;
@@ -46,7 +47,10 @@ export const resolveRecipients = async ({ targetType, targetId, useSms, useEmail
   const recipients = [];
   const seen = new Set();
 
-  const push = ({ channel, recipientType, recipientId, contactAddress, contractId, consented, person }) => {
+  const push = ({ channel, recipientType, recipientId, contactAddress: rawAddress, contractId, consented, person }) => {
+    // Téléphone saisi sous n'importe quel format → E.164 (+1XXXXXXXXXX) pour Twilio,
+    // la liste STOP et le dédoublonnage ; courriel en minuscules.
+    const contactAddress = normalizeAddress(channel, rawAddress);
     if (!contactAddress) return;
     const dedupeKey = `${channel}:${String(contactAddress).toLowerCase()}`;
     if (seen.has(dedupeKey)) return;

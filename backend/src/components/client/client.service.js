@@ -15,14 +15,23 @@ export const getClients = async ({ search, includeInactive = false } = {}) => {
   if (!includeInactive) {
     where.IsActive = true;
   }
-  if (search) {
-    const term = `%${search}%`;
-    where[db.Sequelize.Op.or] = [
-      { FirstName: { [db.Sequelize.Op.iLike]: term } },
-      { LastName: { [db.Sequelize.Op.iLike]: term } },
-      { CompanyName: { [db.Sequelize.Op.iLike]: term } },
-      ...(Number.isInteger(Number(search)) ? [{ ClientNumber: Number(search) }] : [])
-    ];
+  // Chaque mot doit se retrouver dans un des champs : « Jean-Marc Poulin » trouve
+  // FirstName « Jean-Marc » + LastName « Poulin » (le nom complet n'est dans aucun champ).
+  const words = String(search || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length) {
+    const { Op } = db.Sequelize;
+    where[Op.and] = words.map((word) => {
+      const term = `%${word}%`;
+      return {
+        [Op.or]: [
+          { FirstName: { [Op.iLike]: term } },
+          { LastName: { [Op.iLike]: term } },
+          { CompanyName: { [Op.iLike]: term } },
+          { Email: { [Op.iLike]: term } },
+          ...(/^\d+$/.test(word) ? [{ ClientNumber: Number(word) }] : [])
+        ]
+      };
+    });
   }
   return Client.findAll({ where, order: [["ClientNumber", "ASC"]] });
 };

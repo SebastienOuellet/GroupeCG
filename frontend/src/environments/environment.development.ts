@@ -14,7 +14,7 @@ export const environment = {
    * Rebuild + redéploiement requis.
    */
   clientNotice: {
-    enabled: false,
+    enabled: true,
     title: 'À venir',
     message: "Chers clients, vous recevrez bientôt l'information sur le fonctionnement du système de notification.",
   },

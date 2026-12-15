@@ -16,6 +16,21 @@ const normalizePhone = (phone) => {
   return digits;
 };
 
+/**
+ * Filtre « même contact » pour Client/Tenant. Un téléphone peut être saisi sous
+ * n'importe quel format (« (819) 555-1234 », « 819 555-1234 », « +18195551234 ») :
+ * on compare les chiffres seulement, avec ou sans l'indicatif 1.
+ */
+const contactWhere = (channel, normalized) => {
+  if (channel !== CHANNELS.SMS) return { Email: normalized };
+  const digits = normalized.replace(/\D/g, "");
+  const national = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return Sequelize.where(
+    Sequelize.fn("regexp_replace", Sequelize.col("Phone"), "\\D", "", "g"),
+    { [Op.in]: [national, `1${national}`] }
+  );
+};
+
 const normalizeEmail = (email) => String(email || "").trim().toLowerCase() || null;
 
 export const normalizeAddress = (channel, address) =>
@@ -102,14 +117,9 @@ export const suppressContact = async ({ channel, address, reason, method, actorU
   });
 
   const consentField = channel === CHANNELS.SMS ? "SmsConsent" : "EmailConsent";
-  const matchField = channel === CHANNELS.SMS ? "Phone" : "Email";
+  const where = contactWhere(channel, normalized);
 
-  // Variantes de format pour les téléphones stockés sans +1
-  const variants = channel === CHANNELS.SMS
-    ? [normalized, normalized.replace(/^\+1/, ""), normalized.replace(/^\+/, "")]
-    : [normalized];
-
-  const clients = await Client.findAll({ where: { [matchField]: { [Op.in]: variants } } });
+  const clients = await Client.findAll({ where });
   for (const client of clients) {
     if (client[consentField]) {
       client[consentField] = false;
@@ -127,7 +137,7 @@ export const suppressContact = async ({ channel, address, reason, method, actorU
     }
   }
 
-  const tenants = await Tenant.findAll({ where: { [matchField]: { [Op.in]: variants } } });
+  const tenants = await Tenant.findAll({ where });
   for (const tenant of tenants) {
     if (tenant[consentField]) {
       tenant[consentField] = false;
@@ -174,14 +184,11 @@ export const unsuppressContact = async ({ channel, address, method, actorUserId,
   await SuppressedContact.destroy({ where: { Channel: channel, Address: normalized } });
 
   const consentField = channel === CHANNELS.SMS ? "SmsConsent" : "EmailConsent";
-  const matchField = channel === CHANNELS.SMS ? "Phone" : "Email";
-  const variants = channel === CHANNELS.SMS
-    ? [normalized, normalized.replace(/^\+1/, ""), normalized.replace(/^\+/, "")]
-    : [normalized];
+  const where = contactWhere(channel, normalized);
 
   const [clients, tenants] = await Promise.all([
-    Client.findAll({ where: { [matchField]: { [Op.in]: variants } } }),
-    Tenant.findAll({ where: { [matchField]: { [Op.in]: variants } } })
+    Client.findAll({ where }),
+    Tenant.findAll({ where })
   ]);
 
   for (const person of [...clients, ...tenants]) {
