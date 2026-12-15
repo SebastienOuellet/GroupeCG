@@ -1,13 +1,17 @@
-.client-search {
-  position: relative;
+:host {
+  display: block;
   margin-bottom: 1rem;
+}
+
+.search-suggest {
+  position: relative;
 
   input {
     width: 100%;
   }
 }
 
-.client-search__list {
+.search-suggest__list {
   position: absolute;
   z-index: 20;
   top: calc(100% + 4px);
@@ -24,7 +28,7 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
-.client-search__option {
+.search-suggest__option {
   display: flex;
   align-items: baseline;
   gap: 0.75rem;
@@ -37,45 +41,47 @@
   }
 }
 
-.client-search__number {
-  flex: 0 0 auto;
-  min-width: 3.25rem;
-  font-weight: 600;
-  color: var(--color-primary);
-}
-
-.client-search__text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-
-  span,
-  small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  small {
-    font-size: 0.75rem;
-    color: #7a8591;
-  }
-}
-
-.client-search__empty {
+.search-suggest__empty {
   padding: 0.5rem 0.75rem;
   font-size: 0.8125rem;
   color: #7a8591;
 }
 
+/* Contenu des options : fourni par la page (gabarit projeté), d'où ::ng-deep limité à ce composant. */
+:host ::ng-deep {
+  .suggest-number {
+    flex: 0 0 auto;
+    min-width: 4.5rem;
+    font-weight: 600;
+    color: var(--color-primary);
+  }
+
+  .suggest-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+
+    > * {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    small {
+      font-size: 0.75rem;
+      color: #7a8591;
+    }
+  }
+}
+
 /* Mobile : options plus hautes (cible tactile ≥ 44px), liste limitée pour garder le clavier visible */
 @media (max-width: 720px) {
-  .client-search__list {
+  .search-suggest__list {
     max-height: 50vh;
   }
 
-  .client-search__option {
+  .search-suggest__option {
     min-height: 44px;
     align-items: center;
     padding: 0.625rem 0.75rem;

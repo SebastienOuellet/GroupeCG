@@ -1,0 +1,43 @@
+<div class="search-suggest" role="search">
+  <input
+    #field
+    [id]="inputId()"
+    type="search"
+    role="combobox"
+    autocomplete="off"
+    aria-autocomplete="list"
+    [attr.aria-label]="placeholder()"
+    [attr.aria-controls]="inputId() + '-list'"
+    [attr.aria-expanded]="showList()"
+    [attr.aria-activedescendant]="showList() && activeIndex() >= 0 ? optionId(activeIndex()) : null"
+    [value]="query()"
+    [placeholder]="placeholder()"
+    (input)="onInput(field.value)"
+    (focus)="open.set(true)"
+    (blur)="open.set(false)"
+    (keydown)="onKeydown($event)"
+  />
+
+  @if (showList()) {
+    <ul class="search-suggest__list" role="listbox" [id]="inputId() + '-list'">
+      @for (item of suggestions(); track $index; let i = $index) {
+        <li
+          role="option"
+          [id]="optionId(i)"
+          class="search-suggest__option"
+          [class.search-suggest__option--active]="i === activeIndex()"
+          [attr.aria-selected]="i === activeIndex()"
+          (mousedown)="onOptionMouseDown($event, item)"
+          (mouseenter)="activeIndex.set(i)"
+        >
+          <ng-container *ngTemplateOutlet="optionTemplate(); context: { $implicit: item }" />
+        </li>
+      } @empty {
+        <li class="search-suggest__empty">Aucun résultat.</li>
+      }
+      @if (moreCount() > 0) {
+        <li class="search-suggest__empty">+ {{ moreCount() }} autre(s) dans le tableau ci-dessous.</li>
+      }
+    </ul>
+  }
+</div>

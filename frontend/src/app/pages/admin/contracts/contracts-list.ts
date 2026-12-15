@@ -1,6 +1,6 @@
-import { Component, inject, OnInit, signal } from "@angular/core";
+import { Component, computed, inject, OnInit, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
-import { Router } from "@angular/router";
+import { ActivatedRoute, Router } from "@angular/router";
 import { ContractService } from "../../../core/services/contract.service";
 import { ClientService } from "../../../core/services/client.service";
 import { RouteService } from "../../../core/services/route.service";
@@ -11,12 +11,18 @@ import { ContractItemsEditor } from "../../../shared/contract-items-editor/contr
 import { ClientQuickCreate, QuickCreateResult } from "../clients/client-quick-create/client-quick-create";
 import { ClientPicker } from "../clients/client-picker/client-picker";
 import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
+import { buildSearchIndex, normalizeSearch, searchIndex } from "../../../core/utils/text-search";
+import { UrlQuerySync } from "../../../core/utils/url-query-sync";
+import { SearchSuggest } from "../../../shared/search-suggest/search-suggest";
 
 type QuickCreateMode = "client" | "address";
 
+/** Suggestions affichées sous le champ pendant la frappe. */
+const MAX_SUGGESTIONS = 8;
+
 @Component({
   selector: "app-contracts-list",
-  imports: [FormsModule, ClientQuickCreate, ClientPicker, ContractItemsEditor],
+  imports: [FormsModule, ClientQuickCreate, ClientPicker, ContractItemsEditor, SearchSuggest],
   templateUrl: "./contracts-list.html"
 })
 export class ContractsList implements OnInit {
@@ -26,6 +32,7 @@ export class ContractsList implements OnInit {
   private readonly routeService = inject(RouteService);
   private readonly addressService = inject(ServiceAddressService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly contracts = signal<Contract[]>([]);
   readonly routes = signal<RouteModel[]>([]);
@@ -42,6 +49,39 @@ export class ContractsList implements OnInit {
   readonly items = signal<ContractItem[]>([]);
   readonly formatMoney = formatMoney;
 
+  /** Recherche en mémoire sur les contrats chargés (déjà réduits par les filtres saison/statut/route). */
+  readonly query = signal("");
+  private readonly contractIndex = computed(() =>
+    buildSearchIndex(this.contracts(), (contract) => [
+      contract.Reference,
+      contract.ContractNumber,
+      contract.Client?.ClientNumber,
+      contract.Client?.FirstName,
+      contract.Client?.LastName,
+      contract.Client?.CompanyName,
+      contract.Client?.Email,
+      contract.Client?.Phone,
+      contract.ServiceAddress?.CivicNumber,
+      contract.ServiceAddress?.Street,
+      contract.ServiceAddress?.City,
+      contract.ServiceAddress?.PostalCode,
+      contract.Route?.Name
+    ])
+  );
+  /** Le tableau suit la frappe ; # contrat ou référence exacte en tête. */
+  readonly filteredContracts = computed(() =>
+    searchIndex(
+      this.contractIndex(),
+      this.query(),
+      (contract, term) => String(contract.ContractNumber) === term || normalizeSearch(contract.Reference) === term
+    )
+  );
+  readonly suggestions = computed(() => (this.query().trim() ? this.filteredContracts().slice(0, MAX_SUGGESTIONS) : []));
+  readonly moreCount = computed(() => this.filteredContracts().length - this.suggestions().length);
+  /** Entrée sans suggestion surlignée : ouvre le contrat s'il ne reste qu'un résultat. */
+  readonly singleResult = computed(() => (this.filteredContracts().length === 1 ? this.filteredContracts()[0] : null));
+  private readonly urlSync = new UrlQuerySync(this.router, this.route);
+
   filters = { seasonYear: "", status: "", routeId: "" };
   form: Partial<Contract> & { ClientId?: number } = {};
 
@@ -49,6 +89,8 @@ export class ContractsList implements OnInit {
   readonly seasonYears = [this.currentYear - 1, this.currentYear, this.currentYear + 1];
 
   async ngOnInit(): Promise<void> {
+    // ?q= : la recherche est conservée au retour de la fiche contrat (bouton Précédent).
+    this.query.set(this.urlSync.initial());
     await Promise.all([this.load(), this.loadRefs()]);
   }
 
@@ -180,8 +222,13 @@ export class ContractsList implements OnInit {
     return contractAmount(contract.Price, payment?.Amount);
   }
 
-  open(contract: Contract): void {
-    this.router.navigate(["/contrats", contract.Id]);
+  onQueryChange(value: string): void {
+    this.urlSync.schedule(value);
+  }
+
+  async open(contract: Contract): Promise<void> {
+    await this.urlSync.flush(this.query());
+    await this.router.navigate(["/contrats", contract.Id]);
   }
 
   clientLabel(contract: Contract): string {

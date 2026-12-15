@@ -52,54 +52,26 @@
 }
 
 <div class="card">
-  <div class="client-search" role="search">
-    <input
-      #searchField
-      type="search"
-      role="combobox"
-      autocomplete="off"
-      aria-label="Rechercher un client"
-      aria-autocomplete="list"
-      aria-controls="client-search-list"
-      [attr.aria-expanded]="showSuggestions()"
-      [attr.aria-activedescendant]="showSuggestions() && activeIndex() >= 0 ? 'client-search-opt-' + activeIndex() : null"
-      [value]="query()"
-      placeholder="Rechercher par numéro, nom, entreprise, courriel, téléphone..."
-      (input)="onSearchInput(searchField.value)"
-      (focus)="suggestionsOpen.set(true)"
-      (blur)="suggestionsOpen.set(false)"
-      (keydown)="onSearchKeydown($event)"
-    />
-
-    @if (showSuggestions()) {
-      <ul class="client-search__list" id="client-search-list" role="listbox">
-        @for (client of suggestions(); track client.Id; let i = $index) {
-          <li
-            role="option"
-            [id]="'client-search-opt-' + i"
-            class="client-search__option"
-            [class.client-search__option--active]="i === activeIndex()"
-            [attr.aria-selected]="i === activeIndex()"
-            (mousedown)="onSuggestionMouseDown($event, client)"
-            (mouseenter)="activeIndex.set(i)"
-          >
-            <span class="client-search__number">#{{ client.ClientNumber }}</span>
-            <span class="client-search__text">
-              <span>{{ displayName(client) }}</span>
-              @if (secondary(client)) {
-                <small>{{ secondary(client) }}</small>
-              }
-            </span>
-          </li>
-        } @empty {
-          <li class="client-search__empty">Aucun client trouvé.</li>
+  <app-search-suggest
+    inputId="client-search"
+    placeholder="Rechercher par numéro, nom, entreprise, courriel, téléphone..."
+    [(query)]="query"
+    (queryChange)="onQueryChange($event)"
+    [suggestions]="suggestions()"
+    [moreCount]="moreCount()"
+    [fallback]="singleResult()"
+    (picked)="open($event)"
+  >
+    <ng-template let-client>
+      <span class="suggest-number">#{{ client.ClientNumber }}</span>
+      <span class="suggest-text">
+        <span>{{ displayName(client) }}</span>
+        @if (secondary(client)) {
+          <small>{{ secondary(client) }}</small>
         }
-        @if (moreCount() > 0) {
-          <li class="client-search__empty">+ {{ moreCount() }} autre(s) dans le tableau ci-dessous.</li>
-        }
-      </ul>
-    }
-  </div>
+      </span>
+    </ng-template>
+  </app-search-suggest>
 
   @if (loading()) {
     <p class="empty-state">Chargement...</p>

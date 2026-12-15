@@ -103,6 +103,25 @@
 }
 
 <div class="card">
+  <app-search-suggest
+    inputId="contract-search"
+    placeholder="Rechercher par client, # contrat, référence, adresse..."
+    [(query)]="query"
+    (queryChange)="onQueryChange($event)"
+    [suggestions]="suggestions()"
+    [moreCount]="moreCount()"
+    [fallback]="singleResult()"
+    (picked)="open($event)"
+  >
+    <ng-template let-contract>
+      <span class="suggest-number">{{ contract.Reference }}</span>
+      <span class="suggest-text">
+        <span>{{ clientLabel(contract) }}</span>
+        <small>Contrat #{{ contract.ContractNumber }} · {{ addressLabel(contract) }}</small>
+      </span>
+    </ng-template>
+  </app-search-suggest>
+
   <form class="filter-bar" (ngSubmit)="load()">
     <label class="form-field">
       <span>Saison</span>
@@ -136,8 +155,8 @@
 
   @if (loading()) {
     <p class="empty-state">Chargement...</p>
-  } @else if (contracts().length === 0) {
-    <p class="empty-state">Aucun contrat.</p>
+  } @else if (filteredContracts().length === 0) {
+    <p class="empty-state">{{ query().trim() ? "Aucun contrat ne correspond à « " + query().trim() + " »." : "Aucun contrat." }}</p>
   } @else {
     <table class="data-table">
       <thead>
@@ -152,7 +171,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (contract of contracts(); track contract.Id) {
+        @for (contract of filteredContracts(); track contract.Id) {
           <tr class="clickable" (click)="open(contract)">
             <td data-label="Référence"><strong>{{ contract.Reference }}</strong></td>
             <td data-label="# Contrat">{{ contract.ContractNumber }}</td>
