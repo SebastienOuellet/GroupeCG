@@ -106,6 +106,10 @@ export const routes: Routes = [
         loadComponent: () => import("./pages/admin/settings/contract-settings").then((m) => m.ContractSettings)
       },
       {
+        path: "parametres/taxes",
+        loadComponent: () => import("./pages/admin/settings/taxes-settings").then((m) => m.TaxesSettings)
+      },
+      {
         path: "parametres/routes",
         loadComponent: () => import("./pages/admin/settings/routes-settings").then((m) => m.RoutesSettings)
       },

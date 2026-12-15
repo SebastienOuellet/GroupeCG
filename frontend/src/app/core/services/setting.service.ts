@@ -6,6 +6,8 @@ import {
   RouteDepotResponse,
   RouteOptimizationSettings,
   RouteOptimizationSettingsResponse,
+  TaxNumbers,
+  TaxNumbersResponse,
   TrackingSettings,
   TrackingSettingsResponse
 } from "../models/setting.model";
@@ -52,5 +54,13 @@ export class SettingService {
 
   updateTrackingSettings(settings: TrackingSettings): Promise<TrackingSettingsResponse> {
     return this.api.put<TrackingSettingsResponse>("setting/tracking", settings);
+  }
+
+  getTaxNumbers(): Promise<TaxNumbersResponse> {
+    return this.api.get<TaxNumbersResponse>("setting/tax-numbers");
+  }
+
+  updateTaxNumbers(numbers: TaxNumbers): Promise<TaxNumbersResponse> {
+    return this.api.put<TaxNumbersResponse>("setting/tax-numbers", numbers);
   }
 }

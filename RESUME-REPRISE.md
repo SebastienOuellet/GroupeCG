@@ -71,6 +71,11 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - `backend/scripts/reset-data.js` : remise à zéro des données d'exploitation avant la mise en service (clients, contrats, factures, tournées, GPS, notifications, routes sauf `--keep-routes`). Garde utilisateurs, paramètres, modèles, véhicules et liste STOP. Aperçu par défaut, `--confirm=<DB_NAME>` pour effacer. **Sauvegarde DigitalOcean avant, et ne plus jamais le lancer sur la base de prod après la mise en service.**
 - Comptes de service en variables d'environnement (les JSON de `firebaseConfig/` et `googleConfig/` ne sont pas déployés) : `FIREBASE_SERVICE_ACCOUNT_JSON` et `GOOGLE_ROUTE_OPTIMIZATION_CREDENTIALS_JSON`, en base64 ou JSON brut, prioritaires sur les fichiers. Sans compte Firebase, les routes authentifiées répondent maintenant 500 « Firebase n'est pas configuré » au lieu d'un trompeur 401 « Token invalide ou expiré ».
 
+### Facturation (15 décembre)
+- Paramètres › Taxes : numéros de TPS et de TVQ saisis dans l'app (clé `Settings.tax_numbers`, format vérifié et normalisé `123456789 RT0001` / `1234567890 TQ0001`), imprimés dans l'en-tête du contrat PDF et affichés sur la fiche facture. Tant que rien n'est enregistré, les valeurs `COMPANY_TPS_NUMBER` / `COMPANY_TVQ_NUMBER` de la .env servent de défaut.
+- Liste des contrats : colonne « Facture » avec icône (Envoyée, Payée, En retard, Brouillon, Aucune) ; survol = numéro et dates.
+- `backend/scripts/send-contract-invoices.js` : crée au besoin puis marque « envoyées » les factures de tous les contrats actifs, sans courriel. Aperçu par défaut, `--confirm` pour appliquer, `--season=2026`, `--due=AAAA-MM-JJ` (défaut 30 jours). Relançable sans doublon.
+
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 
 ## Pour redémarrer sur un autre PC

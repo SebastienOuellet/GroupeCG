@@ -167,6 +167,7 @@
           <th>Adresse</th>
           <th>Route</th>
           <th class="num">Montant (taxes incl.)</th>
+          <th>Facture</th>
           <th>Statut</th>
         </tr>
       </thead>
@@ -179,6 +180,20 @@
             <td data-label="Adresse">{{ addressLabel(contract) }}</td>
             <td data-label="Route">{{ contract.Route?.Name || "—" }}</td>
             <td data-label="Montant (taxes incl.)" class="num">{{ formatMoney(contractTotal(contract)) }}</td>
+            <td data-label="Facture">
+              @if (currentInvoice(contract); as invoice) {
+                <span class="invoice-flag invoice-flag--{{ invoice.Status }}" [title]="invoiceTooltip(invoice)">
+                  @if (invoice.Status === "draft") {
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
+                  } @else {
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="m9 15 2 2 4-4" /></svg>
+                  }
+                  {{ invoiceStatusLabels[invoice.Status] }}
+                </span>
+              } @else {
+                <span class="invoice-flag invoice-flag--none">Aucune</span>
+              }
+            </td>
             <td data-label="Statut"><span class="badge badge--{{ contract.Status }}">{{ contract.Status }}</span></td>
           </tr>
         }

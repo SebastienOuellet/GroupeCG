@@ -1,0 +1,43 @@
+<app-settings-tabs />
+
+<div class="page-header">
+  <h1>Numéros de taxes</h1>
+</div>
+
+@if (error()) {
+  <div class="error-banner">{{ error() }}</div>
+}
+@if (info()) {
+  <div class="info-banner">{{ info() }}</div>
+}
+
+@if (loaded()) {
+  <form (ngSubmit)="save()">
+    <div class="card">
+      <h2>TPS et TVQ</h2>
+      <p class="form-hint">
+        Imprimés dans l'en-tête des contrats PDF (le contrat fait office de facture) et affichés sur les factures.
+        Obligatoires sur une facture au Québec. Laissez vide pour ne pas l'imprimer.
+        @if (updatedAt(); as date) {
+          Dernière modification : {{ date.slice(0, 10) }}.
+        }
+      </p>
+      <div class="form-grid">
+        <label class="form-field">
+          <span>Numéro de TPS</span>
+          <input type="text" name="tpsNumber" [(ngModel)]="form.tpsNumber" placeholder="123456789 RT0001" autocomplete="off" spellcheck="false" maxlength="30" />
+        </label>
+        <label class="form-field">
+          <span>Numéro de TVQ</span>
+          <input type="text" name="tvqNumber" [(ngModel)]="form.tvqNumber" placeholder="1234567890 TQ0001" autocomplete="off" spellcheck="false" maxlength="30" />
+        </label>
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn-primary" [disabled]="saving()">Enregistrer</button>
+    </div>
+  </form>
+} @else if (!error()) {
+  <p class="empty-state">Chargement...</p>
+}

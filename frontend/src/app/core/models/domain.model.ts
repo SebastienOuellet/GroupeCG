@@ -2,6 +2,7 @@ import { DrivewaySurface } from "./driveway-surface";
 import { DrivewaySize } from "./driveway-size";
 import { Suppressions } from "./consent";
 import { LocationSource, NamedLocation } from "./location.model";
+import type { InvoiceStatus } from "./invoice.model";
 
 export interface Client {
   Id: number;
@@ -109,7 +110,7 @@ export interface Contract {
   Route?: RouteModel | null;
   Items?: ContractItem[];
   /** Paiements non annulés (liste des contrats seulement). */
-  Invoices?: { Id: number; Status: string; Amount: string }[];
+  Invoices?: { Id: number; Status: InvoiceStatus; Amount: string; InvoiceNumber: string; IssuedAt: string | null; PaidAt: string | null }[];
   /** Présent dans la réponse d'une modification. */
   InvoiceSync?: InvoiceSync;
 }

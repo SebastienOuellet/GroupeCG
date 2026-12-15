@@ -62,9 +62,10 @@ const addressLine = (address) =>
  * @param {string} params.issueDate Date du document (YYYY-MM-DD)
  * @param {object} [params.terms]   Valeurs des conditions (Paramètres › Contrat)
  * @param {string} [params.watermark] Texte en filigrane sur chaque page (ex. « EXEMPLE »)
+ * @param {{ tpsNumber?: string, tvqNumber?: string }} [params.taxNumbers] Paramètres › Taxes ; défaut : la .env
  * @returns {Promise<Buffer>}
  */
-export const buildContractPdf = ({ contract, invoice, dueDate, issueDate, terms: termValues, watermark }) =>
+export const buildContractPdf = ({ contract, invoice, dueDate, issueDate, terms: termValues, watermark, taxNumbers }) =>
   new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "LETTER",
@@ -100,15 +101,17 @@ export const buildContractPdf = ({ contract, invoice, dueDate, issueDate, terms:
       configService.get("COMPANY_PHONE"),
       configService.get("COMPANY_EMAIL")
     ].filter(Boolean);
-    const taxNumbers = [
-      configService.get("COMPANY_TPS_NUMBER") && `TPS : ${configService.get("COMPANY_TPS_NUMBER")}`,
-      configService.get("COMPANY_TVQ_NUMBER") && `TVQ : ${configService.get("COMPANY_TVQ_NUMBER")}`
+    const tpsNumber = taxNumbers?.tpsNumber ?? configService.get("COMPANY_TPS_NUMBER");
+    const tvqNumber = taxNumbers?.tvqNumber ?? configService.get("COMPANY_TVQ_NUMBER");
+    const taxNumberLines = [
+      tpsNumber && `TPS : ${tpsNumber}`,
+      tvqNumber && `TVQ : ${tvqNumber}`
     ].filter(Boolean);
 
     doc.font("Helvetica-Bold").fontSize(14).fillColor(COLOR_PRIMARY)
       .text(configService.get("COMPANY_NAME"), left, top, { width, align: "right" });
     doc.font("Helvetica").fontSize(9).fillColor(COLOR_MUTED);
-    for (const line of [...companyLines, ...taxNumbers]) {
+    for (const line of [...companyLines, ...taxNumberLines]) {
       doc.text(line, { width, align: "right" });
     }
 

@@ -16,6 +16,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  &__taxno {
+    margin-left: 0.4rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
   &__grand {
     font-weight: 700;
     font-size: 1rem;

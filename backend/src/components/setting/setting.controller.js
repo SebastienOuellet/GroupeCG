@@ -81,6 +81,22 @@ const updateTrackingSettings = async (req, res, next) => {
   }
 };
 
+const getTaxNumbers = async (req, res, next) => {
+  try {
+    res.status(200).json(await settingService.getTaxNumbers());
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updateTaxNumbers = async (req, res, next) => {
+  try {
+    res.status(200).json(await settingService.updateTaxNumbers(req.body, req.user?.Id ?? null));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const settingController = {
   routes: [
     { method: "GET", url: "/contract-terms", middleware: [adminOnly, getContractTerms], authRequired: true },
@@ -91,6 +107,8 @@ export const settingController = {
     { method: "GET", url: "/route-optimization", middleware: [adminOnly, getRouteOptimizationSettings], authRequired: true },
     { method: "PUT", url: "/route-optimization", middleware: [adminOnly, updateRouteOptimizationSettings], authRequired: true },
     { method: "GET", url: "/tracking", middleware: [adminOnly, getTrackingSettings], authRequired: true },
-    { method: "PUT", url: "/tracking", middleware: [adminOnly, updateTrackingSettings], authRequired: true }
+    { method: "PUT", url: "/tracking", middleware: [adminOnly, updateTrackingSettings], authRequired: true },
+    { method: "GET", url: "/tax-numbers", middleware: [adminOnly, getTaxNumbers], authRequired: true },
+    { method: "PUT", url: "/tax-numbers", middleware: [adminOnly, updateTaxNumbers], authRequired: true }
   ]
 };

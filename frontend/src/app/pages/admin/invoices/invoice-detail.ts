@@ -8,6 +8,8 @@ import { Invoice, INVOICE_STATUS_LABELS, INVOICE_TYPE_LABELS, ISSUED_STATUSES } 
 import { formatMoney, withoutBlankItems } from "../../../core/models/billing";
 import { ContractItemsEditor } from "../../../shared/contract-items-editor/contract-items-editor";
 import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
+import { SettingService } from "../../../core/services/setting.service";
+import { TaxNumbers } from "../../../core/models/setting.model";
 
 @Component({
   selector: "app-invoice-detail",
@@ -20,6 +22,7 @@ export class InvoiceDetail implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly invoiceService = inject(InvoiceService);
   private readonly contractService = inject(ContractService);
+  private readonly settingService = inject(SettingService);
 
   readonly invoice = signal<Invoice | null>(null);
   readonly items = signal<ContractItem[]>([]);
@@ -27,6 +30,8 @@ export class InvoiceDetail implements OnInit {
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
   readonly saving = signal(false);
+  /** Numéros de TPS/TVQ de l'entreprise (Paramètres › Taxes), affichés à côté des montants de taxes. */
+  readonly taxNumbers = signal<TaxNumbers | null>(null);
 
   /** Seules les factures de service en brouillon ont des lignes modifiables ici. */
   readonly editableLines = computed(() => {
@@ -45,6 +50,8 @@ export class InvoiceDetail implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.invoiceId = Number(this.route.snapshot.paramMap.get("id"));
+    // Secondaire : la facture s'affiche même si les numéros ne se chargent pas.
+    this.settingService.getTaxNumbers().then((response) => this.taxNumbers.set(response.values), () => undefined);
     try {
       const [invoice, suggestions] = await Promise.all([
         this.invoiceService.getInvoice(this.invoiceId),

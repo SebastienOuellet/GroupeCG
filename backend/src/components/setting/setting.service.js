@@ -1,7 +1,8 @@
 import db from "../../../models/index.js";
 import { BadRequestError } from "../../errors/Errors.js";
 import { logger } from "../../config/logger.js";
-import { SETTING_KEYS } from "./setting.constants.js";
+import { SETTING_KEYS, TAX_NUMBER_FORMATS } from "./setting.constants.js";
+import { ConfigService } from "../../config/configService.js";
 import { CONTRACT_TERMS_RULES, DEFAULT_CONTRACT_TERMS } from "../../documents/contractTerms.js";
 import { buildContractPdf } from "../../documents/contractPdf.js";
 import { computeTotals } from "../invoice/invoice.money.js";
@@ -10,6 +11,7 @@ import { DEFAULT_ROUTE_OPTIMIZATION_SETTINGS, ROUTE_OPTIMIZATION_LIMITS } from "
 import { DEFAULT_TRACKING_SETTINGS, TRACKING_BOOLEAN_SETTINGS, TRACKING_LIMITS } from "../tracking/tracking.constants.js";
 
 const { Setting } = db;
+const configService = new ConfigService();
 
 /** Jours par mois (février à 28 : la date limite revient chaque année). */
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -113,6 +115,7 @@ export const buildContractTermsPreview = async (input) => {
     contract,
     invoice,
     terms,
+    taxNumbers: (await getTaxNumbers()).values,
     issueDate: toDateOnly(now),
     dueDate: toDateOnly(due),
     watermark: "EXEMPLE"
@@ -243,4 +246,50 @@ export const updateTrackingSettings = async (input, userId = null) => {
   await row.save();
   logger.info(`Paramètres du suivi modifiés | par utilisateur #${userId ?? "?"} | ${JSON.stringify(values)}`);
   return getTrackingSettings();
+};
+
+/* ------------------------------------------------------------------ */
+/* Numéros de taxes de l'entreprise                                    */
+/* ------------------------------------------------------------------ */
+
+/** Valeurs par défaut : celles de la .env (COMPANY_TPS_NUMBER / COMPANY_TVQ_NUMBER), tant que l'admin n'a rien enregistré. */
+const defaultTaxNumbers = () => ({
+  tpsNumber: configService.get("COMPANY_TPS_NUMBER") || "",
+  tvqNumber: configService.get("COMPANY_TVQ_NUMBER") || ""
+});
+
+/** Numéros imprimés sur les contrats PDF et affichés sur les factures. Chaîne vide = non imprimé. */
+export const getTaxNumbers = async () => {
+  const row = await Setting.findOne({ where: { Key: SETTING_KEYS.TAX_NUMBERS } });
+  const values = { ...defaultTaxNumbers(), ...pick(row?.Value, TAX_NUMBER_FORMATS) };
+  return { values, updatedAt: row?.updatedAt ?? null };
+};
+
+/** « 123 456 789 rt 0001 » → « 123456789 RT0001 ». Vide accepté (numéro retiré des documents). */
+export const normalizeTaxNumber = (key, raw) => {
+  const { label, pattern, example } = TAX_NUMBER_FORMATS[key];
+  const compact = String(raw ?? "").replace(/[\s-]/g, "").toUpperCase();
+  if (!compact) return "";
+  const match = compact.match(pattern);
+  if (!match) {
+    throw new BadRequestError(`${label} invalide : format attendu ${example}.`);
+  }
+  return `${match[1]} ${compact.slice(match[1].length, match[1].length + 2)}${match[2]}`;
+};
+
+export const updateTaxNumbers = async (input, userId = null) => {
+  const values = {};
+  for (const key of Object.keys(TAX_NUMBER_FORMATS)) {
+    values[key] = normalizeTaxNumber(key, input?.[key]);
+  }
+  const [row] = await Setting.findOrCreate({
+    where: { Key: SETTING_KEYS.TAX_NUMBERS },
+    defaults: { Value: values, UpdatedByUserId: userId }
+  });
+  row.Value = values;
+  row.UpdatedByUserId = userId;
+  row.changed("Value", true);
+  await row.save();
+  logger.info(`Numéros de taxes modifiés | par utilisateur #${userId ?? "?"} | ${JSON.stringify(values)}`);
+  return getTaxNumbers();
 };

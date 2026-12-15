@@ -59,3 +59,15 @@ export interface TrackingSettingsResponse {
   defaults: TrackingSettings;
   updatedAt: string | null;
 }
+
+/** Numéros de taxes de l'entreprise (Paramètres › Taxes), imprimés sur les contrats et factures. Vide = non imprimé. */
+export interface TaxNumbers {
+  tpsNumber: string;
+  tvqNumber: string;
+}
+
+export interface TaxNumbersResponse {
+  values: TaxNumbers;
+  /** null = jamais enregistrés (valeurs de la configuration du serveur). */
+  updatedAt: string | null;
+}

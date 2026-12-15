@@ -83,9 +83,9 @@
       <dl class="invoice-totals">
         <dt>Sous-total</dt>
         <dd>{{ formatMoney(inv.Subtotal) }}</dd>
-        <dt>TPS</dt>
+        <dt>TPS @if (taxNumbers()?.tpsNumber; as number) {<small class="invoice-totals__taxno">n° {{ number }}</small>}</dt>
         <dd>{{ formatMoney(inv.TpsAmount) }}</dd>
-        <dt>TVQ</dt>
+        <dt>TVQ @if (taxNumbers()?.tvqNumber; as number) {<small class="invoice-totals__taxno">n° {{ number }}</small>}</dt>
         <dd>{{ formatMoney(inv.TvqAmount) }}</dd>
         <dt class="invoice-totals__grand">Total</dt>
         <dd class="invoice-totals__grand">{{ formatMoney(inv.Amount) }}</dd>

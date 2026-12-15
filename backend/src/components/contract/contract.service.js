@@ -5,7 +5,7 @@ import { logger } from "../../config/logger.js";
 import { buildContractPdf } from "../../documents/contractPdf.js";
 import { buildContractEmail } from "../../documents/contractEmail.js";
 import { getContractEmailProvider, isContractEmailLive } from "../../notifications/providerFactory.js";
-import { getContractTerms } from "../setting/setting.service.js";
+import { getContractTerms, getTaxNumbers } from "../setting/setting.service.js";
 import * as invoiceService from "../invoice/invoice.service.js";
 import { CONTRACT_INVOICE_ACTION, CONTRACT_INVOICE_ACTIONS, INVOICE_ISSUED_STATUSES, INVOICE_STATUS, INVOICE_TYPE } from "../invoice/invoice.constants.js";
 import { computeTotals, normalizeLineItems } from "../invoice/invoice.money.js";
@@ -80,7 +80,7 @@ export const getContracts = async ({ seasonYear, status, routeId, clientId } = {
       {
         model: Invoice,
         as: "Invoices",
-        attributes: ["Id", "Status", "Amount"],
+        attributes: ["Id", "Status", "Amount", "InvoiceNumber", "IssuedAt", "PaidAt"],
         where: { Type: INVOICE_TYPE.CONTRACT, Status: { [Op.ne]: INVOICE_STATUS.CANCELLED } },
         required: false
       }
@@ -374,7 +374,7 @@ const documentFilename = (contract, invoice) => `Contrat-${contract.Reference}-$
 
 export const getContractDocument = async (id, { dueDate } = {}) => {
   const { contract, invoice } = await loadForDocument(id);
-  const buffer = await buildContractPdf({ contract, invoice, ...documentDates(invoice, dueDate), terms: await termsFor(invoice) });
+  const buffer = await buildContractPdf({ contract, invoice, ...documentDates(invoice, dueDate), terms: await termsFor(invoice), taxNumbers: (await getTaxNumbers()).values });
   return { buffer, filename: documentFilename(contract, invoice) };
 };
 
@@ -397,7 +397,7 @@ export const sendContractToClient = async (id, { dueDate } = {}) => {
   }
 
   const dates = documentDates(invoice, dueDate);
-  const pdf = await buildContractPdf({ contract, invoice, ...dates, terms: await termsFor(invoice) });
+  const pdf = await buildContractPdf({ contract, invoice, ...dates, terms: await termsFor(invoice), taxNumbers: (await getTaxNumbers()).values });
   const email = buildContractEmail({ contract, invoice, dueDate: dates.dueDate });
 
   // Courriel d'abord : si l'envoi échoue, le contrat reste « à envoyer ».

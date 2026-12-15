@@ -7,6 +7,7 @@ import { RouteService } from "../../../core/services/route.service";
 import { ServiceAddressService } from "../../../core/services/service-address.service";
 import { Client, Contract, ContractItem, RouteModel, ServiceAddress } from "../../../core/models/domain.model";
 import { contractAmount, formatMoney, withoutBlankItems } from "../../../core/models/billing";
+import { INVOICE_STATUS_LABELS } from "../../../core/models/invoice.model";
 import { ContractItemsEditor } from "../../../shared/contract-items-editor/contract-items-editor";
 import { ClientQuickCreate, QuickCreateResult } from "../clients/client-quick-create/client-quick-create";
 import { ClientPicker } from "../clients/client-picker/client-picker";
@@ -23,7 +24,32 @@ const MAX_SUGGESTIONS = 8;
 @Component({
   selector: "app-contracts-list",
   imports: [FormsModule, ClientQuickCreate, ClientPicker, ContractItemsEditor, SearchSuggest],
-  templateUrl: "./contracts-list.html"
+  templateUrl: "./contracts-list.html",
+  styles: `
+    .invoice-flag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .invoice-flag svg {
+      width: 1.1rem;
+      height: 1.1rem;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .invoice-flag--sent { color: var(--color-primary); }
+    .invoice-flag--paid { color: #1e7a3c; }
+    .invoice-flag--overdue { color: #a35200; }
+    .invoice-flag--draft,
+    .invoice-flag--none { color: #8a939c; font-weight: 500; }
+  `
 })
 export class ContractsList implements OnInit {
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -216,10 +242,22 @@ export class ContractsList implements OnInit {
     }
   }
 
+  readonly invoiceStatusLabels = INVOICE_STATUS_LABELS;
+
+  /** Facture en cours du contrat (la plus récente non annulée), s'il y en a une. */
+  currentInvoice(contract: Contract): NonNullable<Contract["Invoices"]>[number] | undefined {
+    return [...(contract.Invoices ?? [])].sort((a, b) => b.Id - a.Id)[0];
+  }
+
+  invoiceTooltip(invoice: NonNullable<Contract["Invoices"]>[number]): string {
+    if (invoice.Status === "draft") return `${invoice.InvoiceNumber} : brouillon, pas encore envoyée`;
+    const paid = invoice.PaidAt ? `, payée le ${invoice.PaidAt}` : "";
+    return `${invoice.InvoiceNumber} : émise le ${invoice.IssuedAt ?? "?"}${paid}`;
+  }
+
   /** Montant du paiement en cours (figé) ; à défaut, prix des éléments + taxes. */
   contractTotal(contract: Contract): number {
-    const payment = [...(contract.Invoices ?? [])].sort((a, b) => b.Id - a.Id)[0];
-    return contractAmount(contract.Price, payment?.Amount);
+    return contractAmount(contract.Price, this.currentInvoice(contract)?.Amount);
   }
 
   onQueryChange(value: string): void {

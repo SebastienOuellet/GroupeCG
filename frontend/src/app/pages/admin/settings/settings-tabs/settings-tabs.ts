@@ -9,6 +9,7 @@ import { RouterLink, RouterLinkActive } from "@angular/router";
     <nav class="settings-tabs" aria-label="Sections des paramètres">
       <a routerLink="/parametres" routerLinkActive="settings-tabs__tab--active" [routerLinkActiveOptions]="{ exact: true }" class="settings-tabs__tab">Utilisateurs</a>
       <a routerLink="/parametres/contrat" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Contrat</a>
+      <a routerLink="/parametres/taxes" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Taxes</a>
       <a routerLink="/parametres/routes" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Routes</a>
       <a routerLink="/parametres/vehicules" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Véhicules</a>
     </nav>
@@ -19,6 +20,8 @@ import { RouterLink, RouterLinkActive } from "@angular/router";
       gap: 0.25rem;
       margin-bottom: 1.25rem;
       border-bottom: 2px solid #e3e6ea;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
     .settings-tabs__tab {
       padding: 0.625rem 1rem;
@@ -32,7 +35,7 @@ import { RouterLink, RouterLinkActive } from "@angular/router";
     .settings-tabs__tab:hover { color: var(--color-primary); }
     .settings-tabs__tab--active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
     @media (max-width: 720px) {
-      .settings-tabs__tab { flex: 1; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+      .settings-tabs__tab { flex: 1 0 auto; padding: 0.625rem 0.75rem; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center; }
     }
   `
 })
