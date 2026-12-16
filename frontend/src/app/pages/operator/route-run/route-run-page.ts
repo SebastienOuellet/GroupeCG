@@ -45,6 +45,9 @@ export class RouteRunPage implements OnInit {
   /** Horloge des « il y a X s ». */
   readonly now = signal(Date.now());
 
+  /** Rappel « Éviter les autoroutes » déjà vu pendant cette visite de la tournée. */
+  private highwayReminderSeen = false;
+
   /** Premier arrêt encore à faire, dans l'ordre figé de la tournée. */
   readonly nextStopId = computed(() => this.run()?.Stops?.find((s) => s.Status === "pending")?.Id ?? null);
 
@@ -220,6 +223,25 @@ export class RouteRunPage implements OnInit {
     // Un pin corrigé à la main prime : le place_id ramènerait l'adresse Google (souvent le bord du chemin)
     if (a.PlaceId && a.LocationSource !== "manual_pin") params.set("destination_place_id", a.PlaceId);
     return `https://www.google.com/maps/dir/?${params.toString()}`;
+  }
+
+  /**
+   * « Naviguer » : le lien Google Maps ne permet pas d'imposer « Éviter les autoroutes ».
+   * Au premier clic de la visite, rappel au chauffeur d'activer l'option dans son app
+   * (tracteurs à neige interdits sur l'autoroute) avant d'ouvrir Google Maps.
+   */
+  async onNavigate(event: MouseEvent, url: string): Promise<void> {
+    if (this.highwayReminderSeen) return; // lien normal
+    event.preventDefault();
+    const confirmed = await this.confirmDialog.ask({
+      title: "Éviter les autoroutes",
+      message: "Les tracteurs à neige n'ont pas le droit de circuler sur l'autoroute. Dans Google Maps, ouvrez les options d'itinéraire (menu ⋮ ou ⋯ de l'itinéraire) et activez « Éviter les autoroutes ». Le réglage reste ensuite sur ce téléphone.",
+      confirmLabel: "C'est activé, ouvrir Google Maps",
+      cancelLabel: "Annuler"
+    });
+    if (!confirmed) return;
+    this.highwayReminderSeen = true;
+    window.open(url, "_blank", "noopener");
   }
 
   setView(view: RunView): void {

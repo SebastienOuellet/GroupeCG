@@ -113,7 +113,7 @@
           }
           <div class="stop-card__actions">
             @if (stop.Status === "pending" && navigationUrl(stop); as url) {
-              <a class="btn-outline stop-card__navigate" [href]="url" target="_blank" rel="noopener">🧭 Naviguer</a>
+              <a class="btn-outline stop-card__navigate" [href]="url" target="_blank" rel="noopener" (click)="onNavigate($event, url)">🧭 Naviguer</a>
             }
             @if (stop.Status === "pending") {
               <button type="button" class="btn-outline" (click)="setStopStatus(stop, 'skipped')">Passer</button>
