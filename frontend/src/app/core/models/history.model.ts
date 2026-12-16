@@ -35,7 +35,10 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
   invoice_updated: "Modification",
   invoice_paid: "Paiement",
   invoice_cancelled: "Annulation",
-  invoice_replaced: "Remplacement"
+  invoice_replaced: "Remplacement",
+  service_suspended: "Service suspendu",
+  service_resumed: "Service repris",
+  payment_reminder_sent: "Rappel de paiement"
 };
 
 /** Motifs d'annulation d'un contrat (mêmes codes que le serveur, CANCELLATION_REASON). */

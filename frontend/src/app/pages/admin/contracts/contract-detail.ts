@@ -10,6 +10,7 @@ import { computeTotals, formatMoney, withoutBlankItems } from "../../../core/mod
 import { ContractItemsEditor } from "../../../shared/contract-items-editor/contract-items-editor";
 import { PdfDialog } from "../../../shared/pdf-dialog/pdf-dialog";
 import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
+import { ContractCollection } from "./contract-collection/contract-collection";
 import { ContractInstallments } from "./contract-installments/contract-installments";
 import { ChangeHistory } from "../../../shared/change-history/change-history";
 import { CANCELLATION_REASONS, CancellationReasonCode, cancellationReasonLabel } from "../../../core/models/history.model";
@@ -34,7 +35,7 @@ const toItemDraft = (item: ContractItem): ContractItem => ({
 
 @Component({
   selector: "app-contract-detail",
-  imports: [FormsModule, RouterLink, ContractItemsEditor, PdfDialog, ContractInstallments, ChangeHistory],
+  imports: [FormsModule, RouterLink, ContractItemsEditor, PdfDialog, ContractInstallments, ChangeHistory, ContractCollection],
   templateUrl: "./contract-detail.html",
   styleUrl: "./contract-detail.scss"
 })
@@ -143,6 +144,32 @@ export class ContractDetail implements OnInit {
     }
     // Calendrier des versements modifié : il est imprimé sur le contrat
     if (resendable) await this.offerResend();
+  }
+
+  /**
+   * Service suspendu ou repris : la route a pu changer. Seuls ces champs sont
+   * repris dans le formulaire (les autres modifications en cours sont gardées).
+   */
+  onCollectionChanged({ contract, message }: { contract: Contract; message: string }): void {
+    const patch = {
+      RouteId: contract.RouteId,
+      RouteSequence: contract.RouteSequence,
+      Route: contract.Route,
+      ServiceSuspendedAt: contract.ServiceSuspendedAt,
+      ServiceSuspendedReason: contract.ServiceSuspendedReason,
+      SuspendedFromRouteId: contract.SuspendedFromRouteId
+    };
+    this.contract.update((current) => (current ? { ...current, ...patch } : current));
+    this.form = { ...this.form, RouteId: contract.RouteId };
+    this.error.set(null);
+    this.info.set(message);
+    void this.history()?.reload();
+  }
+
+  onCollectionNotified(message: string): void {
+    this.error.set(null);
+    this.info.set(message);
+    void this.history()?.reload();
   }
 
   onInstallmentsFailed(message: string): void {

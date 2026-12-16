@@ -110,6 +110,11 @@ export interface Contract {
   CancellationReason?: string | null;
   CancelledAt?: string | null;
   CancelledByUserId?: number | null;
+  /** Service suspendu (impayé) : l'adresse est sautée pendant les tournées. Modifié seulement par les Impayés. */
+  ServiceSuspendedAt?: string | null;
+  ServiceSuspendedReason?: string | null;
+  /** Route d'où l'adresse a été retirée à la suspension (remise à la reprise). */
+  SuspendedFromRouteId?: number | null;
   Client?: Client;
   ServiceAddress?: ServiceAddress;
   Route?: RouteModel | null;

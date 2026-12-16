@@ -17,7 +17,11 @@ export const HISTORY_ACTION = {
   INVOICE_UPDATED: "invoice_updated",
   INVOICE_PAID: "invoice_paid",
   INVOICE_CANCELLED: "invoice_cancelled",
-  INVOICE_REPLACED: "invoice_replaced"
+  INVOICE_REPLACED: "invoice_replaced",
+  /** Impayés (composant collection) */
+  SERVICE_SUSPENDED: "service_suspended",
+  SERVICE_RESUMED: "service_resumed",
+  PAYMENT_REMINDER_SENT: "payment_reminder_sent"
 };
 
 export const HISTORY_ACTIONS = Object.values(HISTORY_ACTION);

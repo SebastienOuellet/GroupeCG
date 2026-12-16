@@ -1,0 +1,99 @@
+<div class="page-header">
+  <h1>Impayés</h1>
+</div>
+
+@if (error()) {
+  <div class="error-banner">{{ error() }}</div>
+}
+@if (info()) {
+  <div class="info-banner">{{ info() }}</div>
+}
+
+<p class="form-hint">
+  Un contrat est en souffrance quand un versement (ou le paiement unique) a dépassé son échéance.
+  Les rappels automatiques par courriel se règlent dans <a routerLink="/parametres/rappels">Paramètres › Rappels</a> ;
+  la suspension du service se fait sur la fiche du contrat.
+</p>
+
+@if (!loading()) {
+  <div class="collection-totals">
+    <div><span>En souffrance</span><strong>{{ overdueCount() }}</strong></div>
+    <div><span>Montant échu</span><strong>{{ formatMoney(totalDue()) }}</strong></div>
+    <div><span>Service suspendu</span><strong>{{ suspendedCount() }}</strong></div>
+  </div>
+
+  <form class="filter-bar">
+    <label class="form-field">
+      <span>Afficher</span>
+      <select name="filter" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
+        <option value="all">Tous</option>
+        <option value="overdue">En souffrance</option>
+        <option value="suspended">Service suspendu</option>
+      </select>
+    </label>
+  </form>
+}
+
+@if (loading()) {
+  <p class="empty-state">Chargement...</p>
+} @else if (filtered().length === 0) {
+  <p class="empty-state">{{ items().length === 0 ? "Aucun impayé : tous les paiements sont à jour." : "Aucun contrat pour ce filtre." }}</p>
+} @else {
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Contrat</th>
+        <th>Client</th>
+        <th>Adresse</th>
+        <th class="num">Montant échu</th>
+        <th>Échéance</th>
+        <th>Rappels</th>
+        <th>État</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of filtered(); track item.Contract.Id) {
+        <tr class="clickable" (click)="open(item)">
+          <td data-label="Contrat"><strong>{{ item.Contract.Reference }}</strong></td>
+          <td data-label="Client">{{ clientLabel(item) }}</td>
+          <td data-label="Adresse">{{ addressLabel(item) }}</td>
+          <td data-label="Montant échu" class="num">{{ item.overdue ? formatMoney(item.amountDue) : "—" }}</td>
+          <td data-label="Échéance">
+            @if (item.overdue) {
+              {{ item.dueDate }} <span class="late">({{ item.daysLate }} j)</span>
+            } @else {
+              —
+            }
+          </td>
+          <td data-label="Rappels">
+            @if (!item.hasEmail) {
+              Pas de courriel
+            } @else if (item.remindersSent > 0) {
+              {{ item.remindersSent }} (dernier {{ item.lastReminderAt?.slice(0, 10) }})
+            } @else {
+              Aucun
+            }
+          </td>
+          <td data-label="État">
+            <span class="badges">
+              @if (item.overdue) {
+                <span class="badge badge--overdue">En souffrance</span>
+              } @else {
+                <span class="badge badge--paid">À jour</span>
+              }
+              @if (item.suspended) {
+                <span class="badge badge--suspended">Suspendu</span>
+              }
+            </span>
+          </td>
+          <td>
+            @if (item.overdue && item.hasEmail) {
+              <button type="button" class="btn-outline" (click)="sendReminder(item, $event)" [disabled]="busyId() === item.Contract.Id">Rappel</button>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

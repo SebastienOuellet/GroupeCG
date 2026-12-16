@@ -10,7 +10,7 @@ const { Contract, Client, ServiceAddress, Tenant, SuppressedContact } = db;
  * Requête centrale de résolution des destinataires pour une cible
  * (route / contrat / tous). Règles de conformité appliquées ici, une seule
  * fois pour tout le système:
- *   - contrat ACTIF seulement,
+ *   - contrat ACTIF seulement (et, pour une route, service non suspendu),
  *   - consentement du canal requis,
  *   - contact absent de la liste de suppression,
  *   - personnes et entités actives (IsActive).
@@ -25,6 +25,8 @@ export const resolveRecipients = async ({ targetType, targetId, useSms, useEmail
   if (targetType === TARGET_TYPES.ROUTE) {
     if (!targetId) throw new BadRequestError("targetId est requis pour une cible route.");
     contractWhere.RouteId = targetId;
+    // Service suspendu : pas d'avis de passage, le déneigeur ne passera pas
+    contractWhere.ServiceSuspendedAt = null;
   } else if (targetType === TARGET_TYPES.CONTRACT) {
     if (!targetId) throw new BadRequestError("targetId est requis pour une cible contrat.");
     contractWhere.Id = targetId;

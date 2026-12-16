@@ -10,7 +10,9 @@ export const SETTING_KEYS = {
   /** Numéros de taxes de l'entreprise imprimés sur les contrats et factures : { tpsNumber, tvqNumber }. */
   TAX_NUMBERS: "tax_numbers",
   /** Calendrier de versements copié sur chaque nouveau contrat : [{ month, day, percent }] ; vide = paiement unique. */
-  PAYMENT_SCHEDULE: "payment_schedule"
+  PAYMENT_SCHEDULE: "payment_schedule",
+  /** Rappels de paiement automatiques (impayés) : voir DEFAULT_PAYMENT_REMINDER_SETTINGS, désactivés par défaut. */
+  PAYMENT_REMINDERS: "payment_reminders"
 };
 
 /**

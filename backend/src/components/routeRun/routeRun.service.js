@@ -150,9 +150,10 @@ export const startRouteRun = async (routeId, user, vehicleId = undefined) => {
   }
   const runVehicleId = await resolveRunVehicleId(route, vehicleId);
 
-  // Ordre de passage de l'admin, figé dans les arrêts : le réordonner ensuite ne change pas cette tournée
+  // Ordre de passage de l'admin, figé dans les arrêts : le réordonner ensuite ne change pas cette tournée.
+  // Service suspendu (impayé) : l'adresse est sautée.
   const activeContracts = await Contract.findAll({
-    where: { RouteId: routeId, Status: CONTRACT_STATUS.ACTIVE },
+    where: { RouteId: routeId, Status: CONTRACT_STATUS.ACTIVE, ServiceSuspendedAt: null },
     order: ROUTE_CONTRACT_ORDER
   });
 

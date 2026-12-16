@@ -10,6 +10,7 @@ import { keepLocationDateIfUnchanged, normalizeNamedLocation } from "../../share
 import { DEFAULT_ROUTE_OPTIMIZATION_SETTINGS, ROUTE_OPTIMIZATION_LIMITS } from "../route/route.constants.js";
 import { DEFAULT_TRACKING_SETTINGS, TRACKING_BOOLEAN_SETTINGS, TRACKING_LIMITS } from "../tracking/tracking.constants.js";
 import { DEFAULT_PAYMENT_SCHEDULE } from "../contract/contract.constants.js";
+import { DEFAULT_PAYMENT_REMINDER_SETTINGS, PAYMENT_REMINDER_LIMITS } from "../collection/collection.constants.js";
 import { installmentsFromSchedule, attachAmounts, normalizePaymentSchedule } from "../contract/contractInstallment.service.js";
 
 const { Setting } = db;
@@ -326,4 +327,43 @@ export const updatePaymentSchedule = async (input, userId = null) => {
   await row.save();
   logger.info(`Calendrier de versements modifié | par utilisateur #${userId ?? "?"} | ${JSON.stringify(values)}`);
   return getPaymentSchedule();
+};
+
+/* ------------------------------------------------------------------ */
+/* Rappels de paiement (impayés)                                       */
+/* ------------------------------------------------------------------ */
+
+/** Rappels automatiques par courriel des paiements en souffrance ; désactivés tant que l'admin ne les active pas. */
+export const getPaymentReminderSettings = async () => {
+  const row = await Setting.findOne({ where: { Key: SETTING_KEYS.PAYMENT_REMINDERS } });
+  const values = { ...DEFAULT_PAYMENT_REMINDER_SETTINGS, ...pick(row?.Value, DEFAULT_PAYMENT_REMINDER_SETTINGS) };
+  return { values, defaults: DEFAULT_PAYMENT_REMINDER_SETTINGS, updatedAt: row?.updatedAt ?? null };
+};
+
+export const updatePaymentReminderSettings = async (input, userId = null) => {
+  const { values } = await getPaymentReminderSettings();
+  for (const [key, { min, max }] of Object.entries(PAYMENT_REMINDER_LIMITS)) {
+    if (input?.[key] === undefined) continue;
+    const number = Number(input[key]);
+    if (!Number.isInteger(number) || number < min || number > max) {
+      throw new BadRequestError(`Rappels « ${key} » : doit être un entier entre ${min} et ${max}.`);
+    }
+    values[key] = number;
+  }
+  if (input?.enabled !== undefined) {
+    if (typeof input.enabled !== "boolean") {
+      throw new BadRequestError("Rappels « enabled » : doit être vrai ou faux.");
+    }
+    values.enabled = input.enabled;
+  }
+  const [row] = await Setting.findOrCreate({
+    where: { Key: SETTING_KEYS.PAYMENT_REMINDERS },
+    defaults: { Value: values, UpdatedByUserId: userId }
+  });
+  row.Value = values;
+  row.UpdatedByUserId = userId;
+  row.changed("Value", true);
+  await row.save();
+  logger.info(`Rappels de paiement modifiés | par utilisateur #${userId ?? "?"} | ${JSON.stringify(values)}`);
+  return getPaymentReminderSettings();
 };

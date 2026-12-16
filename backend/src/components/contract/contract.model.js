@@ -80,6 +80,17 @@ export default (sequelize) => {
       },
       CancelledByUserId: {
         type: DataTypes.INTEGER
+      },
+      /** Service suspendu (impayé) : le contrat reste actif mais l'adresse est sautée pendant les tournées. */
+      ServiceSuspendedAt: {
+        type: DataTypes.DATE
+      },
+      ServiceSuspendedReason: {
+        type: DataTypes.TEXT
+      },
+      /** Route d'où l'adresse a été retirée à la suspension : elle y est remise à la reprise. */
+      SuspendedFromRouteId: {
+        type: DataTypes.INTEGER
       }
     },
     {

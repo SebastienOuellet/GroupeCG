@@ -2,6 +2,9 @@
   <div class="page-header">
     <h1>Contrat {{ c.Reference }} <span class="page-header__sub">(# {{ c.ContractNumber }})</span></h1>
     <span class="badge badge--{{ c.Status }}">{{ c.Status }}</span>
+    @if (c.ServiceSuspendedAt) {
+      <span class="badge badge--suspended">Service suspendu</span>
+    }
   </div>
 
   @if (error()) {
@@ -215,6 +218,9 @@
       </details>
     }
   </div>
+
+  <app-contract-collection [contract]="c" [disabled]="saving()"
+                           (changed)="onCollectionChanged($event)" (notified)="onCollectionNotified($event)" (failed)="onInstallmentsFailed($event)" />
 
   <app-change-history [contractId]="c.Id" />
 

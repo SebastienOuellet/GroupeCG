@@ -266,6 +266,8 @@ a.btn-outline {
   &--sent { background: #e7ecf7; color: var(--color-primary); }
   &--paid { background: #e3f4e8; color: #1e7a3c; }
   &--overdue { background: #fff1e0; color: #a35200; }
+  /* Service suspendu (impayé) */
+  &--suspended { background: #3a3f45; color: #fff; }
   &--role-admin { background: #e7ecf7; color: var(--color-primary); }
   &--role-operator { background: #e3f4e8; color: #1e7a3c; }
   &--role-user { background: #fff8e6; color: #7a5c00; }

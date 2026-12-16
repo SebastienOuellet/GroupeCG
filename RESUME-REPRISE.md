@@ -1,6 +1,6 @@
 # GroupeCG — résumé de reprise
 
-> Dernière mise à jour : 2026-12-16 (historique des modifications et motif d'annulation des contrats). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
+> Dernière mise à jour : 2026-12-16 (historique et motif d'annulation des contrats, gestion des impayés). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
 
 ## Repo
 https://github.com/SebastienOuellet/GroupeCG (branche `main`)
@@ -95,6 +95,14 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - `GET /api/history?contractId=` ou `?invoiceId=` (admin). Carte « Historique des modifications » sur la fiche contrat et la fiche facture (`shared/change-history`).
 - Annulation d'un contrat : motif obligatoire (`CANCELLATION_REASON` : non-paiement, demande du client, déménagement/vente, insatisfaction, erreur de saisie, autre ; précisions obligatoires pour « Autre »). Colonnes `Contracts.CancellationReasonCode`, `CancellationReason`, `CancelledAt`, `CancelledByUserId`, affichées dans le résumé de la fiche. Même règle pour un passage à « annulé » par `PUT /contract/:id` ; l'option « Annulé » n'est plus dans le formulaire (bouton « Annuler le contrat »). Réactiver efface le motif du contrat (il reste dans l'historique).
 - ⚠️ Migration `20261216110001-change-history-and-cancellation-reason` à exécuter sur la DB DigitalOcean (`npm run migrate`). Les contrats annulés avant n'ont pas de motif (« Motif non indiqué »), et l'historique commence à la mise en service de cette version.
+
+### Impayés (16 décembre)
+- « En souffrance » = paiement en retard (Invoice `overdue`, cron de 6 h : un versement ou le paiement unique a dépassé son échéance). Le libellé « En retard » des paiements devient « En souffrance ».
+- Page **Impayés** (`/impayes`, menu) : contrats en souffrance ou au service suspendu, montant échu, jours de retard, rappels envoyés, bouton « Rappel ». API `src/components/collection/` (`/api/collection`).
+- Rappel de paiement par courriel (`documents/paymentReminderEmail.js`, même fournisseur que l'envoi du contrat, `CONTRACT_EMAIL_DRY_RUN` respecté) : à la main depuis Impayés ou la fiche contrat › « Impayé et service ».
+- Rappels automatiques **désactivés par défaut** (décision de Sébastien) : Paramètres › Rappels (`Settings.payment_reminders` : activer, 1er rappel N jours après l'échéance, puis tous les N jours, max N par échéance). Tâche quotidienne 9 h. Compteur par échéance (`Invoices.ReminderCount/LastReminderAt/ReminderDueDate`), remis à zéro au versement suivant.
+- Suspendre le service (fiche contrat, motif obligatoire) : le contrat reste actif et dû, l'adresse est sautée par les tournées et exclue des avis de route ; option « retirer de la route » (route mémorisée dans `SuspendedFromRouteId`, remise « à placer » à la reprise). Badge « Suspendu » sur la page de la route. `PUT /contract/:id` ne touche pas ces champs.
+- ⚠️ Migration `20261216300001-overdue-collection` à exécuter sur la DB DigitalOcean (`npm run migrate`).
 
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 

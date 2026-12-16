@@ -149,6 +149,9 @@
                 <small>{{ contract.Reference }} · {{ clientLabel(contract) }}</small>
               </div>
               <div class="stop__badges">
+                @if (contract.ServiceSuspendedAt) {
+                  <span class="badge badge--suspended" [title]="'Service suspendu : sauté pendant les tournées. ' + (contract.ServiceSuspendedReason || '')">Suspendu</span>
+                }
                 @if (contract.Status !== "active") {
                   <span class="badge badge--{{ contract.Status }}">{{ statusLabels[contract.Status] }}</span>
                 }

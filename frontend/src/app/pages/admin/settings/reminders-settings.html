@@ -1,0 +1,55 @@
+<app-settings-tabs />
+
+<div class="page-header">
+  <h1>Rappels de paiement</h1>
+</div>
+
+@if (error()) {
+  <div class="error-banner">{{ error() }}</div>
+}
+@if (info()) {
+  <div class="info-banner">{{ info() }}</div>
+}
+
+@if (form(); as f) {
+  <form (ngSubmit)="save()">
+    <div class="card">
+      <h2>Rappels automatiques par courriel</h2>
+      <p class="form-hint">
+        Chaque matin à 9 h, un rappel courtois est envoyé aux clients dont un versement (ou le paiement unique) est en souffrance.
+        Désactivés, aucun courriel ne part tout seul : on peut quand même envoyer un rappel à la main depuis la page Impayés ou la fiche du contrat.
+        @if (updatedAt(); as date) {
+          Dernière modification : {{ date.slice(0, 10) }}.
+        }
+      </p>
+
+      <label class="checkbox-row">
+        <span><input type="checkbox" name="enabled" [(ngModel)]="f.enabled" /> <strong>Activer les rappels automatiques</strong></span>
+      </label>
+
+      <div class="form-grid">
+        <label class="form-field">
+          <span>Premier rappel (jours après l'échéance)</span>
+          <input type="number" name="firstDelayDays" [(ngModel)]="f.firstDelayDays" min="0" max="90" step="1" required [disabled]="!f.enabled" />
+        </label>
+        <label class="form-field">
+          <span>Rappels suivants, tous les (jours)</span>
+          <input type="number" name="repeatEveryDays" [(ngModel)]="f.repeatEveryDays" min="1" max="90" step="1" required [disabled]="!f.enabled" />
+        </label>
+        <label class="form-field">
+          <span>Nombre maximum de rappels par échéance</span>
+          <input type="number" name="maxReminders" [(ngModel)]="f.maxReminders" min="1" max="10" step="1" required [disabled]="!f.enabled" />
+        </label>
+      </div>
+      <p class="form-hint">
+        Le compteur repart à zéro à chaque nouvelle échéance (versement suivant). Les clients sans courriel sont listés dans Impayés pour un appel.
+      </p>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn-primary" [disabled]="saving()">Enregistrer</button>
+    </div>
+  </form>
+} @else if (!error()) {
+  <p class="empty-state">Chargement...</p>
+}

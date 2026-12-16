@@ -14,6 +14,7 @@ import {
   TrackingSettingsResponse
 } from "../models/setting.model";
 import { NamedLocation } from "../models/location.model";
+import { PaymentReminderSettings, PaymentReminderSettingsResponse } from "../models/collection.model";
 
 @Injectable({
   providedIn: "root"
@@ -73,5 +74,14 @@ export class SettingService {
 
   updatePaymentSchedule(installments: PaymentScheduleRow[]): Promise<PaymentScheduleResponse> {
     return this.api.put<PaymentScheduleResponse>("setting/payment-schedule", { installments });
+  }
+
+  /** Rappels de paiement automatiques (impayés), désactivés par défaut. */
+  getPaymentReminderSettings(): Promise<PaymentReminderSettingsResponse> {
+    return this.api.get<PaymentReminderSettingsResponse>("setting/payment-reminders");
+  }
+
+  updatePaymentReminderSettings(settings: PaymentReminderSettings): Promise<PaymentReminderSettingsResponse> {
+    return this.api.put<PaymentReminderSettingsResponse>("setting/payment-reminders", settings);
   }
 }

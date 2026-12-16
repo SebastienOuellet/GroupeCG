@@ -1,0 +1,79 @@
+@if (visible() && situation(); as s) {
+  <div class="card">
+    <div class="page-header" style="margin-bottom: 0">
+      <h2>Impayé et service</h2>
+      @if (s.overdue) {
+        <span class="badge badge--overdue">En souffrance</span>
+      }
+      @if (s.suspended) {
+        <span class="badge badge--suspended">Service suspendu</span>
+      }
+    </div>
+
+    @if (s.overdue) {
+      <div class="collection__figures">
+        <div class="collection__figure collection__figure--alert"><span>Montant échu</span><strong>{{ formatMoney(s.amountDue) }}</strong></div>
+        <div class="collection__figure"><span>Échéance</span><strong>{{ s.dueDate }}</strong></div>
+        <div class="collection__figure"><span>Retard</span><strong>{{ s.daysLate }} jour{{ s.daysLate > 1 ? "s" : "" }}</strong></div>
+        @if (s.balance !== s.amountDue) {
+          <div class="collection__figure"><span>Solde du contrat</span><strong>{{ formatMoney(s.balance) }}</strong></div>
+        }
+      </div>
+      <p class="form-hint">
+        @if (s.remindersSent > 0) {
+          {{ s.remindersSent }} rappel{{ s.remindersSent > 1 ? "s" : "" }} envoyé{{ s.remindersSent > 1 ? "s" : "" }} pour cette échéance, le dernier le {{ s.lastReminderAt?.slice(0, 10) }}.
+        } @else {
+          Aucun rappel envoyé pour cette échéance.
+        }
+        @if (!s.hasEmail) {
+          Ce client n'a pas de courriel : <a [routerLink]="['/clients', contract().ClientId]">l'ajouter sur sa fiche</a> ou l'appeler.
+        }
+      </p>
+    } @else if (isActive() && !s.suspended) {
+      <p class="form-hint">Paiement à jour.</p>
+    }
+
+    @if (s.suspended) {
+      <p class="form-hint">
+        Suspendu le {{ contract().ServiceSuspendedAt?.slice(0, 10) }} — motif : <strong>{{ contract().ServiceSuspendedReason }}</strong>.
+        L'adresse est sautée pendant les tournées et ne reçoit pas les avis de passage.
+        @if (contract().SuspendedFromRouteId) {
+          Elle a été retirée de sa route et y sera remise à la reprise.
+        }
+        @if (!s.overdue) {
+          Le paiement est à jour : le service peut reprendre.
+        }
+      </p>
+    }
+
+    @if (suspendFormOpen()) {
+      <div class="collection__suspend">
+        <div class="form-field">
+          <label for="suspend-reason">Motif de la suspension</label>
+          <textarea id="suspend-reason" name="suspendReason" [(ngModel)]="reason" maxlength="500" required></textarea>
+        </div>
+        @if (contract().RouteId) {
+          <label class="checkbox-row">
+            <span><input type="checkbox" name="removeFromRoute" [(ngModel)]="removeFromRoute" /> Retirer aussi l'adresse de sa route ({{ contract().Route?.Name }})</span>
+          </label>
+        }
+        <p class="form-hint">Le contrat reste actif et le montant reste dû. Les rappels de paiement continuent.</p>
+        <div class="collection__actions">
+          <button type="button" class="btn-danger" (click)="suspend()" [disabled]="busy() || disabled()">Suspendre le service</button>
+          <button type="button" class="btn-link" (click)="suspendFormOpen.set(false)">Annuler</button>
+        </div>
+      </div>
+    } @else {
+      <div class="collection__actions">
+        @if (s.overdue) {
+          <button type="button" class="btn-outline" (click)="sendReminder()" [disabled]="busy() || disabled() || !s.hasEmail">Envoyer un rappel de paiement</button>
+        }
+        @if (s.suspended) {
+          <button type="button" class="btn-primary" (click)="resume()" [disabled]="busy() || disabled()">Reprendre le service</button>
+        } @else if (isActive()) {
+          <button type="button" class="btn-outline" (click)="openSuspendForm()" [disabled]="busy() || disabled()">Suspendre le service…</button>
+        }
+      </div>
+    }
+  </div>
+}

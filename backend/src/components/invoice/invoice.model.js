@@ -80,6 +80,18 @@ export default (sequelize) => {
       },
       Notes: {
         type: DataTypes.TEXT
+      },
+      /** Rappels de paiement envoyés pour l'échéance ReminderDueDate (repart à 0 quand l'échéance change). */
+      ReminderCount: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0
+      },
+      LastReminderAt: {
+        type: DataTypes.DATE
+      },
+      ReminderDueDate: {
+        type: DataTypes.DATEONLY
       }
     },
     {

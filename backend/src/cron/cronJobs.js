@@ -9,6 +9,7 @@ import { BATCH_TYPES, TARGET_TYPES } from "../components/notification/notificati
 import { TEMPLATE_TYPES } from "../components/template/template.model.js";
 import { notificationWorker } from "../notifications/NotificationWorker.js";
 import { purgeOldPositions } from "../components/tracking/tracking.service.js";
+import { runPaymentReminders } from "../components/collection/collection.service.js";
 
 const configService = new ConfigService();
 const { Contract, Invoice, NotificationTemplate, Sequelize } = db;
@@ -118,8 +119,10 @@ const guarded = (name, fn) => async () => {
 export const registerCronJobs = () => {
   cron.schedule("0 8 * * *", guarded("renewal-reminders", runRenewalReminders), { timezone: CRON_TIMEZONE });
   cron.schedule("0 6 * * *", guarded("overdue-invoices", runOverdueInvoices), { timezone: CRON_TIMEZONE });
+  // Après la bascule « overdue » de 6 h ; ne fait rien tant que les rappels ne sont pas activés (Paramètres › Rappels)
+  cron.schedule("0 9 * * *", guarded("payment-reminders", () => runPaymentReminders()), { timezone: CRON_TIMEZONE });
   cron.schedule("5 6 * * *", guarded("season-completion", runSeasonCompletion), { timezone: CRON_TIMEZONE });
   cron.schedule("0 * * * *", guarded("queue-recovery", runQueueRecovery), { timezone: CRON_TIMEZONE });
   cron.schedule("15 4 * * *", guarded("position-purge", runPositionPurge), { timezone: CRON_TIMEZONE });
-  logger.info("Tâches planifiées enregistrées (rappels, factures, saison, file, purge des positions).");
+  logger.info("Tâches planifiées enregistrées (rappels, factures, rappels de paiement, saison, file, purge des positions).");
 };

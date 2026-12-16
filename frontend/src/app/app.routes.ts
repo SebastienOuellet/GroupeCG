@@ -98,6 +98,14 @@ export const routes: Routes = [
         loadComponent: () => import("./pages/admin/invoices/invoice-detail").then((m) => m.InvoiceDetail)
       },
       {
+        path: "impayes",
+        loadComponent: () => import("./pages/admin/collection/collection-list").then((m) => m.CollectionList)
+      },
+      {
+        path: "parametres/rappels",
+        loadComponent: () => import("./pages/admin/settings/reminders-settings").then((m) => m.RemindersSettings)
+      },
+      {
         path: "parametres",
         loadComponent: () => import("./pages/admin/settings/users-settings").then((m) => m.UsersSettings)
       },

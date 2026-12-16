@@ -10,6 +10,7 @@ import { RouterLink, RouterLinkActive } from "@angular/router";
       <a routerLink="/parametres" routerLinkActive="settings-tabs__tab--active" [routerLinkActiveOptions]="{ exact: true }" class="settings-tabs__tab">Utilisateurs</a>
       <a routerLink="/parametres/contrat" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Contrat</a>
       <a routerLink="/parametres/versements" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Versements</a>
+      <a routerLink="/parametres/rappels" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Rappels</a>
       <a routerLink="/parametres/taxes" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Taxes</a>
       <a routerLink="/parametres/routes" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Routes</a>
       <a routerLink="/parametres/vehicules" routerLinkActive="settings-tabs__tab--active" class="settings-tabs__tab">Véhicules</a>

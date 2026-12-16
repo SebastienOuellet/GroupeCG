@@ -326,7 +326,10 @@ export const updateContract = async (id, contractInfo, { actor = null } = {}) =>
     // Référence, numéro et rattachements structurants sont immuables ; Price est dérivé des lignes
     const {
       Id, Reference, ContractNumber, ClientId, SeasonStartYear, Price, Items, Installments, RouteSequence, invoiceAction: _action,
-      CancellationReasonCode, CancellationReason, CancelledAt, CancelledByUserId, ...updatable
+      CancellationReasonCode, CancellationReason, CancelledAt, CancelledByUserId,
+      // Suspension du service : seulement par /collection (suspendre / reprendre)
+      ServiceSuspendedAt, ServiceSuspendedReason, SuspendedFromRouteId,
+      ...updatable
     } = contractInfo;
     const before = await contractSnapshot(contract.Id, transaction);
     const previousStatus = contract.Status;

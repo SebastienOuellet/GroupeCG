@@ -4,7 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from "rxjs";
 import { AuthStore } from "../../../core/auth/auth.store";
 
-type NavIcon = "tracking" | "users" | "contract" | "route" | "bell" | "template" | "invoice" | "settings";
+type NavIcon = "tracking" | "users" | "contract" | "route" | "bell" | "template" | "invoice" | "collection" | "settings";
 
 interface NavItem {
   path: string;
@@ -35,6 +35,7 @@ export class AdminShell {
     { path: "/notifications", label: "Notifications", icon: "bell" },
     { path: "/modeles", label: "Modèles", icon: "template" },
     { path: "/factures", label: "Factures", icon: "invoice" },
+    { path: "/impayes", label: "Impayés", icon: "collection" },
     { path: "/parametres", label: "Paramètres", icon: "settings" }
   ];
 

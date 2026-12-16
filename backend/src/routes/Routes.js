@@ -1,6 +1,7 @@
 import { historyController } from "../components/history/history.controller.js";
 import { healthController } from "../components/health/health.controller.js";
 import { userController } from "../components/user/user.controller.js";
+import { collectionController } from "../components/collection/collection.controller.js";
 import { clientController } from "../components/client/client.controller.js";
 import { serviceAddressController } from "../components/serviceAddress/serviceAddress.controller.js";
 import { routeController } from "../components/route/route.controller.js";
@@ -29,6 +30,7 @@ export class Routes {
   routes() {
     return [
       ...clientController.routes.map(this.addAPIUrl("/client")),
+      ...collectionController.routes.map(this.addAPIUrl("/collection")),
       ...consentController.routes.map(this.addAPIUrl("/consent")),
       ...contractController.routes.map(this.addAPIUrl("/contract")),
       ...healthController.routes.map(this.addAPIUrl("/health")),

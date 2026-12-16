@@ -6,7 +6,7 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: "Brouillon",
   sent: "Envoyée",
   paid: "Payée",
-  overdue: "En retard",
+  overdue: "En souffrance",
   cancelled: "Annulée"
 };
 
@@ -23,7 +23,7 @@ export const CONTRACT_PAYMENT_LABELS: Record<InvoiceStatus, string> = {
   draft: "À envoyer",
   sent: "À payer",
   paid: "Payé",
-  overdue: "En retard",
+  overdue: "En souffrance",
   cancelled: "Annulé"
 };
 
