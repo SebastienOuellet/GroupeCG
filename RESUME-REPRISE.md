@@ -1,6 +1,6 @@
 # GroupeCG — résumé de reprise
 
-> Dernière mise à jour : 2026-12-16 (historique et motif d'annulation des contrats, gestion des impayés). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
+> Dernière mise à jour : 2026-12-16 (historique et motif d'annulation des contrats, impayés, versements des factures de service). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
 
 ## Repo
 https://github.com/SebastienOuellet/GroupeCG (branche `main`)
@@ -103,6 +103,11 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - Rappels automatiques **désactivés par défaut** (décision de Sébastien) : Paramètres › Rappels (`Settings.payment_reminders` : activer, 1er rappel N jours après l'échéance, puis tous les N jours, max N par échéance). Tâche quotidienne 9 h. Compteur par échéance (`Invoices.ReminderCount/LastReminderAt/ReminderDueDate`), remis à zéro au versement suivant.
 - Suspendre le service (fiche contrat, motif obligatoire) : le contrat reste actif et dû, l'adresse est sautée par les tournées et exclue des avis de route ; option « retirer de la route » (route mémorisée dans `SuspendedFromRouteId`, remise « à placer » à la reprise). Badge « Suspendu » sur la page de la route. `PUT /contract/:id` ne touche pas ces champs.
 - ⚠️ Migration `20261216300001-overdue-collection` à exécuter sur la DB DigitalOcean (`npm run migrate`).
+
+### Versements des factures de service et suivi des versements (16 décembre)
+- Une facture de service peut se payer en versements, comme un contrat : fiche facture › Versements (même composant `contract-installments`, mode facture). Les versements sont dans la même table `ContractInstallments`, rattachés par `InvoiceId` au lieu de `ContractId` (exactement un des deux, contrainte CHECK). Échéance = prochain versement non payé (la saisie d'échéance disparaît), « en souffrance » via le cron, « Marquer reçu » / « Annuler la réception », « Marquer payée » reçoit le reste. API : `PUT /invoice/:id` avec `installments`, `POST|DELETE /invoice/:id/installments/:installmentId/paid`.
+- Page Factures › bouton « Suivi des versements » (pastille = nombre en retard) → `/factures/versements` : tous les versements à recevoir (contrats et factures de service émis ; un paiement sans versement = une ligne), filtres En retard / 30 prochains jours / Tous à venir, téléphone et courriel cliquables, ligne → fiche. API `GET /invoice/installments`.
+- ⚠️ Migration `20261216300002-invoice-installments` à exécuter sur la DB DigitalOcean (`npm run migrate`).
 
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 

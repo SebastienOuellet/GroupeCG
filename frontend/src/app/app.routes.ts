@@ -90,6 +90,10 @@ export const routes: Routes = [
         loadComponent: () => import("./pages/admin/invoices/invoices-list").then((m) => m.InvoicesList)
       },
       {
+        path: "factures/versements",
+        loadComponent: () => import("./pages/admin/invoices/installments-followup").then((m) => m.InstallmentsFollowup)
+      },
+      {
         path: "factures/nouvelle",
         loadComponent: () => import("./pages/admin/invoices/service-invoice-new").then((m) => m.ServiceInvoiceNew)
       },

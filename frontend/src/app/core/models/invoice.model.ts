@@ -1,4 +1,4 @@
-import { Client, Contract } from "./domain.model";
+import { Client, Contract, ContractInstallment, ContractInstallmentDraft, ContractItem } from "./domain.model";
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "cancelled";
 
@@ -63,5 +63,32 @@ export interface Invoice {
   Client?: Client;
   Contract?: Contract | null;
   Lines?: InvoiceLine[];
+  /** Facture de service (fiche facture) : versements ; vide = paiement unique. Ceux d'un contrat sont sur le contrat. */
+  Installments?: ContractInstallment[];
   ReplacesInvoice?: { Id: number; InvoiceNumber: string } | null;
+}
+
+/** Modification d'une facture : `items` et `installments` pour une facture de service seulement. */
+export interface InvoiceUpdate {
+  dueDate?: string | null;
+  notes?: string | null;
+  items?: ContractItem[];
+  installments?: ContractInstallmentDraft[];
+}
+
+/** Versement (ou paiement unique) à recevoir : page Factures › Suivi des versements. */
+export interface ReceivableInstallment {
+  Invoice: { Id: number; InvoiceNumber: string; Type: InvoiceType; Status: InvoiceStatus };
+  Contract: { Id: number; Reference: string; Suspended: boolean } | null;
+  Client: Pick<Client, "Id" | "ClientNumber" | "FirstName" | "LastName" | "CompanyName" | "Phone" | "Email"> | null;
+  /** null = paiement unique (pas de versement). */
+  InstallmentId: number | null;
+  DueDate: string;
+  Amount: string;
+  Percent: string;
+  /** Nombre de versements du paiement ; 0 = paiement unique. */
+  InstallmentCount: number;
+  late: boolean;
+  daysLate: number;
+  daysUntil: number;
 }

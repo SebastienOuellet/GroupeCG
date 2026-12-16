@@ -1,6 +1,6 @@
 import { inject, Injectable } from "@angular/core";
 import { ApiService } from "../api.service";
-import { Invoice, InvoiceType } from "../models/invoice.model";
+import { Invoice, InvoiceType, InvoiceUpdate, ReceivableInstallment } from "../models/invoice.model";
 import { ContractItem } from "../models/domain.model";
 
 export interface InvoiceFilters {
@@ -26,6 +26,11 @@ export class InvoiceService {
     return this.api.get<Invoice[]>(`invoice${params ? "?" + params : ""}`);
   }
 
+  /** Versements et paiements uniques à recevoir (contrats et factures de service émis), par date d'échéance. */
+  getReceivableInstallments(): Promise<ReceivableInstallment[]> {
+    return this.api.get<ReceivableInstallment[]>("invoice/installments");
+  }
+
   getInvoice(id: number): Promise<Invoice> {
     return this.api.get<Invoice>(`invoice/${id}`);
   }
@@ -40,9 +45,18 @@ export class InvoiceService {
     return this.api.post<Invoice>("invoice", request);
   }
 
-  /** `items` : facture de service en brouillon seulement. */
-  updateInvoice(id: number, changes: { dueDate?: string | null; notes?: string | null; items?: ContractItem[] }): Promise<Invoice> {
+  /** `items` et `installments` : facture de service seulement (non payée ni annulée). */
+  updateInvoice(id: number, changes: InvoiceUpdate): Promise<Invoice> {
     return this.api.put<Invoice>(`invoice/${id}`, changes);
+  }
+
+  /** Versement d'une facture de service reçu ; renvoie la facture à jour. */
+  payInstallment(id: number, installmentId: number): Promise<Invoice> {
+    return this.api.post<Invoice>(`invoice/${id}/installments/${installmentId}/paid`, {});
+  }
+
+  unpayInstallment(id: number, installmentId: number): Promise<Invoice> {
+    return this.api.delete<Invoice>(`invoice/${id}/installments/${installmentId}/paid`);
   }
 
   markSent(id: number, dueDate?: string): Promise<Invoice> {

@@ -1,0 +1,99 @@
+<div class="page-header">
+  <h1>Suivi des versements</h1>
+  <div class="page-header__actions">
+    <a class="btn-outline" routerLink="/factures">Retour aux factures</a>
+  </div>
+</div>
+
+@if (error()) {
+  <div class="error-banner">{{ error() }}</div>
+}
+
+<p class="form-hint">
+  Versements à recevoir des contrats et des factures de service envoyés. Un paiement sans versement compte pour une ligne.
+  Touchez une ligne pour ouvrir le contrat ou la facture (marquer reçu, rappel, suspension).
+</p>
+
+@if (!loading()) {
+  <div class="followup-totals" role="group" aria-label="Filtrer">
+    <button type="button" class="late" [class.active]="filter() === 'late'" (click)="filter.set('late')">
+      <span>En retard</span>
+      <strong>{{ totals().late.count }} · {{ formatMoney(totals().late.amount) }}</strong>
+    </button>
+    <button type="button" [class.active]="filter() === 'soon'" (click)="filter.set('soon')">
+      <span>Dans les {{ soonDays }} prochains jours</span>
+      <strong>{{ totals().soon.count }} · {{ formatMoney(totals().soon.amount) }}</strong>
+    </button>
+    <button type="button" [class.active]="filter() === 'upcoming'" (click)="filter.set('upcoming')">
+      <span>Tous à venir</span>
+      <strong>{{ totals().upcoming.count }} · {{ formatMoney(totals().upcoming.amount) }}</strong>
+    </button>
+    <button type="button" [class.active]="filter() === 'all'" (click)="filter.set('all')">
+      <span>Tout</span>
+      <strong>{{ rows().length }}</strong>
+    </button>
+  </div>
+}
+
+@if (loading()) {
+  <p class="empty-state">Chargement...</p>
+} @else if (filtered().length === 0) {
+  <p class="empty-state">{{ filter() === "late" ? "Aucun versement en retard." : "Aucun versement pour ce filtre." }}</p>
+} @else {
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Échéance</th>
+        <th>Client</th>
+        <th>Contrat / facture</th>
+        <th>Type</th>
+        <th class="num">Montant</th>
+        <th>État</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of filtered(); track row.Invoice.Id + '-' + (row.InstallmentId ?? 0)) {
+        <tr class="clickable" (click)="open(row)">
+          <td data-label="Échéance">
+            {{ formatDate(row.DueDate) }}
+          </td>
+          <td data-label="Client">
+            {{ clientLabel(row) }}
+            @if (row.Client?.Phone || row.Client?.Email) {
+              <div class="contact">
+                @if (row.Client?.Phone; as phone) {
+                  <a [href]="'tel:' + phone" (click)="$event.stopPropagation()">{{ phone }}</a>
+                }
+                @if (row.Client?.Phone && row.Client?.Email) { · }
+                @if (row.Client?.Email; as email) {
+                  <a [href]="'mailto:' + email" (click)="$event.stopPropagation()">{{ email }}</a>
+                }
+              </div>
+            }
+          </td>
+          <td data-label="Contrat / facture">
+            @if (row.Contract; as contract) {
+              <span>Contrat <strong>{{ contract.Reference }}</strong></span>
+            } @else {
+              <span>Facture <strong>{{ row.Invoice.InvoiceNumber }}</strong></span>
+            }
+          </td>
+          <td data-label="Type">{{ kindLabel(row) }}</td>
+          <td data-label="Montant" class="num">{{ formatMoney(row.Amount) }}</td>
+          <td data-label="État">
+            @if (row.late) {
+              <span class="badge badge--overdue">En retard · {{ row.daysLate }} j</span>
+            } @else if (row.daysUntil === 0) {
+              <span class="badge badge--sent">Aujourd'hui</span>
+            } @else {
+              <span class="badge badge--sent">Dans {{ row.daysUntil }} j</span>
+            }
+            @if (row.Contract?.Suspended) {
+              <span class="badge badge--suspended">Suspendu</span>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

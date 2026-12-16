@@ -14,7 +14,12 @@ const cents = (value: string | number | null | undefined) => Math.round(Number(v
 @Component({
   selector: "app-invoices-list",
   imports: [FormsModule, RouterLink],
-  templateUrl: "./invoices-list.html"
+  templateUrl: "./invoices-list.html",
+  styles: `
+    .followup-link { display: inline-flex; align-items: center; gap: 0.4rem; }
+    .followup-link svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .followup-link__count { min-width: 1.35rem; padding: 0 0.35rem; border-radius: 99px; background: #a35200; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1.35rem; text-align: center; }
+  `
 })
 export class InvoicesList implements OnInit {
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -52,7 +57,12 @@ export class InvoicesList implements OnInit {
     };
   });
 
+  /** Versements en retard (toutes années) : pastille sur le bouton « Suivi des versements ». */
+  readonly lateCount = signal(0);
+
   async ngOnInit(): Promise<void> {
+    // Secondaire : la liste s'affiche même si le décompte ne se charge pas
+    this.invoiceService.getReceivableInstallments().then((rows) => this.lateCount.set(rows.filter((row) => row.late).length), () => undefined);
     await this.load();
   }
 

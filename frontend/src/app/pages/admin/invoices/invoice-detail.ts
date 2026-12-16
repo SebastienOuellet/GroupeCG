@@ -11,10 +11,11 @@ import { ConfirmDialogService } from "../../../core/services/confirm-dialog.serv
 import { SettingService } from "../../../core/services/setting.service";
 import { TaxNumbers } from "../../../core/models/setting.model";
 import { ChangeHistory } from "../../../shared/change-history/change-history";
+import { ContractInstallments } from "../contracts/contract-installments/contract-installments";
 
 @Component({
   selector: "app-invoice-detail",
-  imports: [FormsModule, RouterLink, ContractItemsEditor, ChangeHistory],
+  imports: [FormsModule, RouterLink, ContractItemsEditor, ChangeHistory, ContractInstallments],
   templateUrl: "./invoice-detail.html",
   styleUrl: "./invoice-detail.scss"
 })
@@ -43,6 +44,9 @@ export class InvoiceDetail implements OnInit {
     const invoice = this.invoice();
     return invoice?.Type === "service" && (invoice.Status === "draft" || ISSUED_STATUSES.includes(invoice.Status));
   });
+
+  /** Facture de service en versements : l'échéance suit le prochain versement non payé (pas de saisie). */
+  readonly hasInstallments = computed(() => (this.invoice()?.Installments?.length ?? 0) > 0);
 
   readonly statusLabels = INVOICE_STATUS_LABELS;
   readonly typeLabels = INVOICE_TYPE_LABELS;
@@ -111,7 +115,7 @@ export class InvoiceDetail implements OnInit {
     return this.run(
       () => this.invoiceService.updateInvoice(this.invoiceId, {
         items: this.editableLines() ? withoutBlankItems(this.items()) : undefined,
-        dueDate: this.dueDate || null,
+        dueDate: this.hasInstallments() ? undefined : this.dueDate || null,
         notes: this.notes || null
       }),
       "Facture enregistrée."
@@ -123,11 +127,28 @@ export class InvoiceDetail implements OnInit {
     return this.run(
       () => this.invoiceService.updateInvoice(this.invoiceId, {
         items: withoutBlankItems(this.items()),
-        dueDate: this.dueDate || null,
+        dueDate: this.hasInstallments() ? undefined : this.dueDate || null,
         notes: this.notes || null
       }),
       "Facture modifiée (même numéro). Elle avait déjà été envoyée : remettez-en une copie à jour au client."
     );
+  }
+
+  /** Versements modifiés ou reçus : la facture (statut, échéance) est rechargée, les lignes en cours de saisie sont gardées. */
+  onInstallmentsChanged({ invoice, message }: { invoice: Invoice; message: string }): void {
+    const items = this.items();
+    const notes = this.notes;
+    this.apply(invoice);
+    this.items.set(items);
+    this.notes = notes;
+    this.error.set(null);
+    this.info.set(invoice.Status === "paid" ? `${message} La facture est entièrement payée.` : message);
+    void this.history()?.reload();
+  }
+
+  onInstallmentsFailed(message: string): void {
+    this.info.set(null);
+    this.error.set(message);
   }
 
   saveNotes(): Promise<void> {
@@ -136,7 +157,7 @@ export class InvoiceDetail implements OnInit {
 
   markSent(): Promise<void> {
     return this.run(
-      () => this.invoiceService.markSent(this.invoiceId, this.dueDate || undefined),
+      () => this.invoiceService.markSent(this.invoiceId, this.hasInstallments() ? undefined : this.dueDate || undefined),
       "Facture marquée envoyée. Elle reste modifiable tant qu'elle n'est pas payée."
     );
   }

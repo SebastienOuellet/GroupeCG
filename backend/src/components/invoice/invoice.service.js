@@ -5,11 +5,18 @@ import { DEFAULT_PAYMENT_TERMS_DAYS, INVOICE_EDITABLE_STATUSES, INVOICE_STATUS, 
 import { computeTotals, normalizeLineItems } from "./invoice.money.js";
 import { getContractTerms } from "../setting/setting.service.js";
 
-import { markAllInstallmentsPaid, syncInvoiceWithInstallments } from "../contract/contractInstallment.service.js";
+import {
+  attachAmounts,
+  computeInstallmentAmounts,
+  loadInstallmentsFor,
+  markAllInstallmentsPaid,
+  replaceInstallmentsFor,
+  syncInvoiceWithInstallments
+} from "../contract/contractInstallment.service.js";
 import { diffSnapshots, recordHistory } from "../history/history.service.js";
 import { HISTORY_ACTION } from "../history/history.constants.js";
 
-const { Invoice, InvoiceLine, Contract, ContractItem, Client, sequelize, Sequelize } = db;
+const { Invoice, InvoiceLine, Contract, ContractItem, ContractInstallment, Client, sequelize, Sequelize } = db;
 const { Op } = Sequelize;
 
 /** Dates comptables à l'heure du Québec (toISOString() = UTC : le soir, on basculait au lendemain). */
@@ -52,8 +59,14 @@ const INVOICE_HISTORY_LABELS = {
   DueDate: "Échéance",
   Lines: "Lignes",
   Amount: "Montant",
+  Installments: "Versements",
   Notes: "Notes internes"
 };
+
+const describeInvoiceInstallments = (installments) =>
+  installments.length === 0
+    ? "Paiement unique"
+    : installments.map((row) => `${row.DueDate} : ${String(Number(row.Percent)).replace(".", ",")} %${row.PaidAt ? " (reçu)" : ""}`).join(" ; ");
 
 const invoiceSnapshot = async (invoice, transaction) => {
   const lines = await InvoiceLine.findAll({ where: { InvoiceId: invoice.Id }, order: [["SortOrder", "ASC"]], transaction });
@@ -61,6 +74,8 @@ const invoiceSnapshot = async (invoice, transaction) => {
     DueDate: invoice.DueDate,
     Lines: lines.map((line) => `${line.Description} (${Number(line.Quantity)} × ${formatMoney(line.UnitPrice)})`).join(" ; "),
     Amount: formatMoney(invoice.Amount),
+    // Versements propres à la facture : seulement pour une facture de service (ceux d'un contrat sont suivis sur le contrat)
+    Installments: invoice.Type === INVOICE_TYPE.SERVICE ? describeInvoiceInstallments(await loadInstallmentsFor({ InvoiceId: invoice.Id }, transaction)) : null,
     Notes: invoice.Notes
   };
 };
@@ -97,6 +112,19 @@ export const getInvoiceById = async (id, transaction) => {
     throw new NotFoundError("Facture introuvable.");
   }
   return invoice;
+};
+
+/**
+ * Facture pour l'affichage : une facture de service porte ses versements
+ * (avec leur montant calculé). Liste vide = paiement unique.
+ */
+export const getInvoiceDetail = async (id, transaction) => {
+  const invoice = await getInvoiceById(id, transaction);
+  const json = invoice.toJSON();
+  json.Installments = invoice.Type === INVOICE_TYPE.SERVICE
+    ? attachAmounts(await loadInstallmentsFor({ InvoiceId: invoice.Id }, transaction), invoice.Amount)
+    : [];
+  return json;
 };
 
 /** Facture « en cours » d'un contrat : la plus récente non annulée (au plus une). */
@@ -186,7 +214,7 @@ export const createInvoiceFromContract = async (contractId, { transaction, repla
  * Facture de service : travaux ponctuels hors contrat (ex. déneigement de
  * toiture en mars). Lignes saisies à la main, brouillon modifiable jusqu'à l'envoi.
  */
-export const createServiceInvoice = async ({ clientId, items, notes, dueDate }, { audit = null } = {}) => {
+export const createServiceInvoice = async ({ clientId, items, notes, dueDate, installments }, { audit = null } = {}) => {
   if (!clientId) {
     throw new BadRequestError("clientId est requis.");
   }
@@ -211,6 +239,10 @@ export const createServiceInvoice = async ({ clientId, items, notes, dueDate }, 
       { transaction }
     );
     await writeLines(invoice, lines, transaction);
+    if (Array.isArray(installments) && installments.length > 0) {
+      await replaceInstallmentsFor({ InvoiceId: invoice.Id }, installments, transaction);
+      await syncInvoiceWithInstallments(invoice, { today: today(), transaction });
+    }
     await track(audit, invoice, { action: HISTORY_ACTION.INVOICE_CREATED, summary: `Facture créée (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}).` }, transaction);
     logger.info(`Facture de service créée | ${invoice.InvoiceNumber} - client #${client.ClientNumber} - ${invoice.Amount}$ TTC`);
     return invoice;
@@ -286,7 +318,7 @@ export const replaceInvoice = async (id, { transaction, audit = null } = {}) => 
  * modifient ici que pour une facture de SERVICE (celles d'un contrat suivent
  * le contrat). Les notes internes restent toujours modifiables.
  */
-export const updateInvoice = async (id, { dueDate, notes, items }, { audit = null } = {}) => {
+export const updateInvoice = async (id, { dueDate, notes, items, installments }, { audit = null } = {}) => {
   const invoice = await getInvoiceById(id);
   const before = audit ? await invoiceSnapshot(invoice) : null;
   const assertEditable = () => {
@@ -320,7 +352,19 @@ export const updateInvoice = async (id, { dueDate, notes, items }, { audit = nul
   }
   if (notes !== undefined) invoice.Notes = notes || null;
 
+  // Versements d'une facture de service ; l'échéance suit alors le prochain versement non payé
+  if (installments !== undefined) {
+    if (invoice.Type !== INVOICE_TYPE.SERVICE) {
+      throw new BadRequestError("Les versements d'un contrat se modifient depuis le contrat.");
+    }
+    assertEditable();
+    await sequelize.transaction((transaction) => replaceInstallmentsFor({ InvoiceId: invoice.Id }, installments, transaction));
+  }
+
   await invoice.save();
+  if (invoice.Type === INVOICE_TYPE.SERVICE) {
+    await syncInvoiceWithInstallments(invoice, { today: today() });
+  }
   if (audit) {
     const changes = diffSnapshots(before, await invoiceSnapshot(invoice), INVOICE_HISTORY_LABELS);
     if (changes.length > 0) {
@@ -387,10 +431,8 @@ export const markPaid = async (id, { audit = null } = {}) => {
   if (!invoice.IssuedAt) invoice.IssuedAt = today();
   await freezeTerms(invoice);
   await sequelize.transaction(async (transaction) => {
-    // Versements restants : reçus aujourd'hui avec le reste
-    if (invoice.Type === INVOICE_TYPE.CONTRACT) {
-      await markAllInstallmentsPaid(invoice, { today: today(), transaction });
-    }
+    // Versements restants (contrat ou facture de service) : reçus aujourd'hui avec le reste
+    await markAllInstallmentsPaid(invoice, { today: today(), transaction });
     invoice.Status = INVOICE_STATUS.PAID;
     invoice.PaidAt = today();
     await invoice.save({ transaction });
@@ -409,4 +451,135 @@ export const cancelInvoice = async (id, { transaction, audit = null } = {}) => {
   await markCancelled(invoice, transaction);
   await track(audit, invoice, { action: HISTORY_ACTION.INVOICE_CANCELLED, summary: `${invoiceLabel(invoice)} N° ${invoice.InvoiceNumber} annulé${invoice.Type === INVOICE_TYPE.CONTRACT ? "" : "e"} (${formatMoney(invoice.Amount)}).` }, transaction);
   return invoice;
+};
+
+/* ------------------------------------------------------------------ */
+/* Versements d'une facture de service                                 */
+/* ------------------------------------------------------------------ */
+
+const loadServiceInstallment = async (invoiceId, installmentId, transaction) => {
+  const invoice = await Invoice.findByPk(invoiceId, { transaction });
+  if (!invoice) {
+    throw new NotFoundError("Facture introuvable.");
+  }
+  if (invoice.Type !== INVOICE_TYPE.SERVICE) {
+    throw new BadRequestError("Les versements d'un contrat se reçoivent depuis le contrat.");
+  }
+  const installment = await ContractInstallment.findOne({ where: { Id: installmentId, InvoiceId: invoice.Id }, transaction });
+  if (!installment) {
+    throw new NotFoundError("Versement introuvable.");
+  }
+  return { invoice, installment };
+};
+
+/** Versement reçu : montant figé ; une facture brouillon est considérée émise ; le dernier reçu rend la facture payée. */
+export const payServiceInstallment = async (invoiceId, installmentId, { audit = null } = {}) => {
+  await sequelize.transaction(async (transaction) => {
+    const { invoice, installment } = await loadServiceInstallment(invoiceId, installmentId, transaction);
+    if (installment.PaidAt) {
+      throw new ConflictError(`Le versement du ${installment.DueDate} est déjà payé.`);
+    }
+    if (invoice.Status === INVOICE_STATUS.PAID || invoice.Status === INVOICE_STATUS.CANCELLED) {
+      throw new ConflictError(`La facture ${invoice.InvoiceNumber} est ${invoice.Status === INVOICE_STATUS.PAID ? "déjà payée" : "annulée"}.`);
+    }
+    const installments = await loadInstallmentsFor({ InvoiceId: invoice.Id }, transaction);
+    const amounts = computeInstallmentAmounts(installments, invoice.Amount);
+    installment.PaidAt = today();
+    installment.PaidAmount = amounts[installments.findIndex((row) => row.Id === installment.Id)];
+    await installment.save({ transaction });
+
+    await markIssued(invoice, { transaction });
+    await syncInvoiceWithInstallments(invoice, { today: today(), transaction });
+    await track(audit, invoice, {
+      action: HISTORY_ACTION.INSTALLMENT_PAID,
+      summary: `Versement du ${installment.DueDate} reçu (${formatMoney(installment.PaidAmount)}).${invoice.Status === INVOICE_STATUS.PAID ? ` Facture N° ${invoice.InvoiceNumber} entièrement payée.` : ""}`
+    }, transaction);
+    logger.info(`Versement reçu | facture ${invoice.InvoiceNumber} - ${installment.DueDate} - ${installment.PaidAmount}$ (${invoice.Status})`);
+  });
+  return getInvoiceDetail(invoiceId);
+};
+
+export const unpayServiceInstallment = async (invoiceId, installmentId, { audit = null } = {}) => {
+  await sequelize.transaction(async (transaction) => {
+    const { invoice, installment } = await loadServiceInstallment(invoiceId, installmentId, transaction);
+    if (!installment.PaidAt) {
+      throw new ConflictError(`Le versement du ${installment.DueDate} n'est pas payé.`);
+    }
+    if (invoice.Status === INVOICE_STATUS.CANCELLED) {
+      throw new ConflictError(`La facture ${invoice.InvoiceNumber} est annulée.`);
+    }
+    const previousAmount = installment.PaidAmount;
+    installment.PaidAt = null;
+    installment.PaidAmount = null;
+    await installment.save({ transaction });
+
+    if (invoice.Status === INVOICE_STATUS.PAID) invoice.Status = INVOICE_STATUS.SENT;
+    await syncInvoiceWithInstallments(invoice, { today: today(), transaction });
+    await track(audit, invoice, {
+      action: HISTORY_ACTION.INSTALLMENT_UNPAID,
+      summary: `Réception du versement du ${installment.DueDate} annulée (${formatMoney(previousAmount)} de nouveau à payer).`
+    }, transaction);
+    logger.info(`Versement remis à payer | facture ${invoice.InvoiceNumber} - ${installment.DueDate} (${invoice.Status})`);
+  });
+  return getInvoiceDetail(invoiceId);
+};
+
+/* ------------------------------------------------------------------ */
+/* Suivi des versements (page Factures › Versements)                   */
+/* ------------------------------------------------------------------ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
+
+/**
+ * Montants à recevoir, versement par versement, pour le suivi : tous les
+ * paiements émis (envoyés ou en souffrance) de contrats et de factures de
+ * service. Un paiement sans versement compte pour une ligne (paiement unique).
+ * Trié par date d'échéance (les plus en retard d'abord).
+ */
+export const getReceivableInstallments = async () => {
+  const invoices = await Invoice.findAll({
+    where: { Status: [INVOICE_STATUS.SENT, INVOICE_STATUS.OVERDUE] },
+    include: [
+      { model: Client, as: "Client", attributes: ["Id", "ClientNumber", "FirstName", "LastName", "CompanyName", "Phone", "Email"] },
+      { model: Contract, as: "Contract", attributes: ["Id", "Reference", "Status", "ServiceSuspendedAt"] }
+    ]
+  });
+  const contractIds = invoices.filter((inv) => inv.Type === INVOICE_TYPE.CONTRACT && inv.ContractId).map((inv) => inv.ContractId);
+  const invoiceIds = invoices.filter((inv) => inv.Type === INVOICE_TYPE.SERVICE).map((inv) => inv.Id);
+  const all = await ContractInstallment.findAll({
+    where: { [Op.or]: [{ ContractId: contractIds.length ? contractIds : [-1] }, { InvoiceId: invoiceIds.length ? invoiceIds : [-1] }] },
+    order: [["DueDate", "ASC"], ["SortOrder", "ASC"], ["Id", "ASC"]]
+  });
+  const ofOwner = (invoice) => all.filter((row) => (invoice.Type === INVOICE_TYPE.SERVICE ? row.InvoiceId === invoice.Id : row.ContractId === invoice.ContractId));
+
+  const todayStr = today();
+  const rows = [];
+  for (const invoice of invoices) {
+    const base = {
+      Invoice: { Id: invoice.Id, InvoiceNumber: invoice.InvoiceNumber, Type: invoice.Type, Status: invoice.Status },
+      Contract: invoice.Contract ? { Id: invoice.Contract.Id, Reference: invoice.Contract.Reference, Suspended: Boolean(invoice.Contract.ServiceSuspendedAt) } : null,
+      Client: invoice.Client
+    };
+    const installments = ofOwner(invoice);
+    const unpaid = installments.length > 0
+      ? attachAmounts(installments, invoice.Amount).filter((row) => !row.PaidAt).map((row) => ({ InstallmentId: row.Id, DueDate: row.DueDate, Amount: row.Amount, Percent: row.Percent, count: installments.length }))
+      : invoice.DueDate ? [{ InstallmentId: null, DueDate: invoice.DueDate, Amount: invoice.Amount, Percent: "100.00", count: 0 }] : [];
+    for (const row of unpaid) {
+      const late = row.DueDate < todayStr;
+      rows.push({
+        ...base,
+        InstallmentId: row.InstallmentId,
+        DueDate: row.DueDate,
+        Amount: row.Amount,
+        Percent: row.Percent,
+        /** Nombre de versements du paiement ; 0 = paiement unique. */
+        InstallmentCount: row.count,
+        late,
+        daysLate: late ? daysBetween(row.DueDate, todayStr) : 0,
+        daysUntil: late ? 0 : daysBetween(todayStr, row.DueDate)
+      });
+    }
+  }
+  return rows.sort((a, b) => a.DueDate.localeCompare(b.DueDate) || a.Invoice.InvoiceNumber.localeCompare(b.Invoice.InvoiceNumber));
 };

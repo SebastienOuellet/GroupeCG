@@ -50,13 +50,13 @@
           }
         </tbody>
       </table>
-      @if (!invoice()) {
+      @if (!invoice() && contract()) {
         <p class="form-hint">Les montants sont calculés sur les éléments du contrat ; ils se marquent reçus une fois le montant à payer établi.</p>
       }
     }
   } @else {
     <p class="form-hint">
-      Dates et parts propres à ce contrat (le calendrier par défaut se règle dans Paramètres › Versements).
+      Dates et parts propres à {{ ownerLabel() }}@if (contract()) { (le calendrier par défaut se règle dans Paramètres › Versements)}.
       @if (hasPaid()) { Un versement reçu ne se modifie plus ; les autres se partagent le reste. }
     </p>
     <table class="data-table installments__table">

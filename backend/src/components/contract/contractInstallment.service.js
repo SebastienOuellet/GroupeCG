@@ -1,7 +1,7 @@
 import db from "../../../models/index.js";
 import { BadRequestError, ConflictError } from "../../errors/Errors.js";
 import { INSTALLMENT_LIMITS, SEASON_FIRST_MONTH } from "./contract.constants.js";
-import { INVOICE_STATUS } from "../invoice/invoice.constants.js";
+import { INVOICE_STATUS, INVOICE_TYPE } from "../invoice/invoice.constants.js";
 import { fromCents, toCents } from "../invoice/invoice.money.js";
 
 /**
@@ -12,6 +12,10 @@ import { fromCents, toCents } from "../invoice/invoice.money.js";
  * prochain versement non payé, ce qui garde la liste des contrats, la page
  * Factures et le passage automatique « en retard » (cron) sans changement.
  * Le paiement passe à « payé » quand le dernier versement est reçu.
+ *
+ * Une facture de service peut aussi se payer en versements : ils sont alors
+ * rattachés à la facture (InvoiceId) au lieu du contrat. Les fonctions qui
+ * reçoivent un `owner` acceptent { ContractId } ou { InvoiceId }.
  */
 
 const { ContractInstallment } = db;
@@ -129,12 +133,18 @@ export const normalizeContractInstallments = (input) => {
   return rows.sort((a, b) => a.DueDate.localeCompare(b.DueDate));
 };
 
-export const loadInstallments = (contractId, transaction) =>
+/** Propriétaire des versements d'un paiement : la facture de service elle-même, ou le contrat. */
+export const installmentOwner = (invoice) =>
+  invoice.Type === INVOICE_TYPE.SERVICE ? { InvoiceId: invoice.Id } : { ContractId: invoice.ContractId };
+
+export const loadInstallmentsFor = (owner, transaction) =>
   ContractInstallment.findAll({
-    where: { ContractId: contractId },
+    where: owner,
     order: [["DueDate", "ASC"], ["SortOrder", "ASC"], ["Id", "ASC"]],
     transaction
   });
+
+export const loadInstallments = (contractId, transaction) => loadInstallmentsFor({ ContractId: contractId }, transaction);
 
 /**
  * Montant de chaque versement (chaîne "123.45"), dans l'ordre reçu.
@@ -191,7 +201,7 @@ export const attachAmounts = (installments, total) => {
  */
 export const syncInvoiceWithInstallments = async (invoice, { today, transaction }) => {
   if (!invoice || invoice.Status === INVOICE_STATUS.CANCELLED) return invoice;
-  const installments = await loadInstallments(invoice.ContractId, transaction);
+  const installments = await loadInstallmentsFor(installmentOwner(invoice), transaction);
   if (installments.length === 0) return invoice;
 
   const next = installments.find((row) => !row.PaidAt);
@@ -212,7 +222,7 @@ export const syncInvoiceWithInstallments = async (invoice, { today, transaction 
 
 /** Paiement reçu en entier (bouton « Marquer payé ») : chaque versement restant est reçu aujourd'hui, à son montant. */
 export const markAllInstallmentsPaid = async (invoice, { today, transaction }) => {
-  const installments = await loadInstallments(invoice.ContractId, transaction);
+  const installments = await loadInstallmentsFor(installmentOwner(invoice), transaction);
   const amounts = computeInstallmentAmounts(installments, invoice.Amount);
   for (const [index, row] of installments.entries()) {
     if (row.PaidAt) continue;
@@ -226,9 +236,12 @@ export const markAllInstallmentsPaid = async (invoice, { today, transaction }) =
  * Remplace le calendrier d'un contrat. Un versement déjà payé est conservé
  * tel quel : il doit être renvoyé avec son Id, sans changer sa date ni sa part.
  */
-export const replaceInstallments = async (contractId, input, transaction) => {
+export const replaceInstallments = (contractId, input, transaction) =>
+  replaceInstallmentsFor({ ContractId: contractId }, input, transaction);
+
+export const replaceInstallmentsFor = async (owner, input, transaction) => {
   const rows = normalizeContractInstallments(input);
-  const existing = await loadInstallments(contractId, transaction);
+  const existing = await loadInstallmentsFor(owner, transaction);
   const paid = existing.filter((row) => row.PaidAt);
 
   for (const row of paid) {
@@ -242,12 +255,12 @@ export const replaceInstallments = async (contractId, input, transaction) => {
   }
 
   const paidIds = new Set(paid.map((row) => row.Id));
-  await ContractInstallment.destroy({ where: { ContractId: contractId, PaidAt: null }, transaction });
+  await ContractInstallment.destroy({ where: { ...owner, PaidAt: null }, transaction });
   for (const [index, row] of rows.entries()) {
     if (row.Id !== null && paidIds.has(row.Id)) {
       await ContractInstallment.update({ SortOrder: index }, { where: { Id: row.Id }, transaction });
     } else {
-      await ContractInstallment.create({ ContractId: contractId, DueDate: row.DueDate, Percent: row.Percent, SortOrder: index }, { transaction });
+      await ContractInstallment.create({ ...owner, DueDate: row.DueDate, Percent: row.Percent, SortOrder: index }, { transaction });
     }
   }
 };

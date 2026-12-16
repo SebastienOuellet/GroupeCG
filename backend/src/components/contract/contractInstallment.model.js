@@ -1,7 +1,8 @@
 import { DataTypes } from "sequelize";
 
 /**
- * Versement d'un contrat : une part (%) du montant à payer, due à une date.
+ * Versement d'un contrat, ou d'une facture de service (InvoiceId) : une part
+ * (%) du montant à payer, due à une date. Exactement un des deux propriétaires.
  * Montant d'un versement non payé = calculé sur le paiement en cours ;
  * PaidAmount fige le montant reçu au moment où il est marqué payé.
  */
@@ -16,8 +17,11 @@ export default (sequelize) => {
         type: DataTypes.INTEGER
       },
       ContractId: {
-        type: DataTypes.INTEGER,
-        allowNull: false
+        type: DataTypes.INTEGER
+      },
+      /** Facture de service (les versements d'un contrat sont rattachés au contrat). */
+      InvoiceId: {
+        type: DataTypes.INTEGER
       },
       SortOrder: {
         type: DataTypes.INTEGER,
@@ -48,6 +52,7 @@ export default (sequelize) => {
 
   ContractInstallment.associate = (db) => {
     ContractInstallment.belongsTo(db.Contract, { foreignKey: "ContractId", as: "Contract" });
+    ContractInstallment.belongsTo(db.Invoice, { foreignKey: "InvoiceId", as: "Invoice" });
   };
 
   return ContractInstallment;

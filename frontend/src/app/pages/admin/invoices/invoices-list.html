@@ -1,6 +1,13 @@
 <div class="page-header">
   <h1>Factures</h1>
   <div class="page-header__actions">
+    <a class="btn-outline followup-link" routerLink="/factures/versements" title="Versements à venir et en retard">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /><path d="M12 14v3l2 1" /></svg>
+      Suivi des versements
+      @if (lateCount() > 0) {
+        <span class="followup-link__count" [attr.aria-label]="lateCount() + ' en retard'">{{ lateCount() }}</span>
+      }
+    </a>
     <button type="button" class="btn-outline" (click)="exportCsv()" [disabled]="invoices().length === 0">Exporter (CSV)</button>
     <a class="btn-primary" routerLink="/factures/nouvelle">+ Facture de service</a>
   </div>
