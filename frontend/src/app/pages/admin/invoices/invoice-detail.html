@@ -91,7 +91,10 @@
         <dd class="invoice-totals__grand">{{ formatMoney(inv.Amount) }}</dd>
       </dl>
       @if (inv.Type === "contract" && inv.Status !== "cancelled" && inv.Status !== "paid") {
-        <p class="form-hint">Le montant d'un contrat se corrige en modifiant le contrat.</p>
+        <p class="form-hint">
+          Le montant d'un contrat se corrige en <a [routerLink]="['/contrats', inv.ContractId]">modifiant le contrat</a>,
+          même s'il a déjà été envoyé ; on vous propose ensuite de le renvoyer au client par courriel.
+        </p>
       }
     }
 
@@ -108,6 +111,17 @@
         </label>
         <button type="button" class="btn-outline" (click)="saveDraft()" [disabled]="saving()">Enregistrer</button>
         <button type="button" class="btn-primary" (click)="markSent()" [disabled]="saving()">Marquer envoyée</button>
+        <button type="button" class="btn-danger" (click)="cancel(inv)" [disabled]="saving()">Annuler la facture</button>
+      </div>
+    } @else if (editableLines()) {
+      <p class="form-hint">Facture déjà envoyée : elle reste modifiable tant qu'elle n'est pas payée (même numéro).</p>
+      <div class="invoice-actions">
+        <label class="form-field invoice-actions__due">
+          <span>Échéance</span>
+          <input type="date" name="dueDate" [(ngModel)]="dueDate" required />
+        </label>
+        <button type="button" class="btn-outline" (click)="saveIssued()" [disabled]="saving() || !dueDate">Enregistrer les modifications</button>
+        <button type="button" class="btn-primary" (click)="markPaid(inv)" [disabled]="saving()">Marquer payée</button>
         <button type="button" class="btn-danger" (click)="cancel(inv)" [disabled]="saving()">Annuler la facture</button>
       </div>
     } @else {

@@ -20,8 +20,15 @@ export const INVOICE_TYPE = {
 
 export const INVOICE_TYPES = Object.values(INVOICE_TYPE);
 
-/** Envoyée au client : le contenu (lignes, montants) est figé. On annule et on remplace. */
+/** Envoyée au client, pas encore payée. */
 export const INVOICE_ISSUED_STATUSES = [INVOICE_STATUS.SENT, INVOICE_STATUS.OVERDUE];
+
+/**
+ * Contenu (lignes, montants) modifiable : brouillon, ou envoyée et non payée
+ * (décision du 16 déc. : on corrige la facture envoyée et on la renvoie au
+ * client, au lieu de l'annuler et d'en émettre une nouvelle).
+ */
+export const INVOICE_EDITABLE_STATUSES = [INVOICE_STATUS.DRAFT, ...INVOICE_ISSUED_STATUSES];
 
 /**
  * Taux de taxes du Québec, appliqués au sous-total avant taxes.
@@ -36,7 +43,11 @@ export const TAX_RATES = {
 /** Délai de paiement par défaut quand une facture est marquée envoyée sans échéance. */
 export const DEFAULT_PAYMENT_TERMS_DAYS = 30;
 
-/** Que faire de la facture en cours quand on modifie les lignes d'un contrat. */
+/**
+ * Que faire de la facture en cours quand on modifie les lignes d'un contrat :
+ * UPDATE la corrige (brouillon ou envoyée, même numéro), REPLACE l'annule et
+ * en émet une nouvelle (conservé pour l'API, l'interface ne le propose plus).
+ */
 export const CONTRACT_INVOICE_ACTION = {
   NONE: "none",
   UPDATE: "update",

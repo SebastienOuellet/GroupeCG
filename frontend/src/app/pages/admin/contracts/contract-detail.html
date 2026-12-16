@@ -149,6 +149,9 @@
             <button type="button" class="btn-outline" (click)="markSent(inv)" [disabled]="saving()">Marquer comme envoyé</button>
           </div>
         } @else {
+          @if (isIssued(inv)) {
+            <p class="form-hint">Contrat envoyé au client : il reste modifiable (section « Modifier » et versements). Après une modification, on vous propose de le renvoyer par courriel.</p>
+          }
           <div class="payment__actions">
             @if (isIssued(inv)) {
               <button type="button" class="btn-primary" (click)="markPaid(inv)" [disabled]="saving()">Marquer payé</button>
@@ -203,7 +206,7 @@
     } @else {
       <p class="form-hint">
         Annuler retire le contrat de sa route, des tournées et des avis ; il reste dans l'historique.
-        Un montant envoyé mais non payé est annulé (il ne se modifie pas) ; un montant payé est conservé.
+        Un montant envoyé mais non payé est annulé ; un montant payé est conservé.
       </p>
     }
     @if (canDelete()) {
@@ -243,7 +246,7 @@
   <dialog #questionDialog class="question-dialog" (close)="question.set(null)" aria-labelledby="question-title">
     @if (question(); as q) {
       <h2 id="question-title">Mettre à jour le montant à payer ?</h2>
-      @if (q.mode === "update") {
+      @if (q.mode === "draft") {
         <p>Les éléments du contrat ont changé. Le contrat n'a pas encore été envoyé au client.</p>
         <p>Nouveau montant : <strong>{{ formatMoney(q.newTotal) }}</strong> (actuel : {{ formatMoney(q.invoice.Amount) }})</p>
         <div class="question-dialog__actions">
@@ -252,10 +255,10 @@
           <button type="button" class="btn-link" (click)="answer(null)">Retour</button>
         </div>
       } @else {
-        <p>Ce contrat a déjà été envoyé au client avec un montant de <strong>{{ formatMoney(q.invoice.Amount) }}</strong> : ce montant ne peut plus être modifié.</p>
-        <p>Émettre un montant corrigé de <strong>{{ formatMoney(q.newTotal) }}</strong> ? L'ancien (N° {{ q.invoice.InvoiceNumber }}) sera annulé et conservé dans l'historique. Il faudra renvoyer le contrat au client.</p>
+        <p>Les éléments du contrat ont changé. Ce contrat a déjà été envoyé au client (N° {{ q.invoice.InvoiceNumber }}).</p>
+        <p>Nouveau montant : <strong>{{ formatMoney(q.newTotal) }}</strong> (envoyé : {{ formatMoney(q.invoice.Amount) }}). Le numéro et la date d'envoi sont conservés ; on vous proposera ensuite de renvoyer le contrat au client.</p>
         <div class="question-dialog__actions">
-          <button type="button" class="btn-primary" (click)="answer('replace')">Émettre le montant corrigé</button>
+          <button type="button" class="btn-primary" (click)="answer('update')">Mettre à jour le montant</button>
           <button type="button" class="btn-outline" (click)="answer('none')">Garder le montant envoyé</button>
           <button type="button" class="btn-link" (click)="answer(null)">Retour</button>
         </div>

@@ -1,7 +1,7 @@
 import db from "../../../models/index.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../errors/Errors.js";
 import { logger } from "../../config/logger.js";
-import { DEFAULT_PAYMENT_TERMS_DAYS, INVOICE_STATUS, INVOICE_TYPE } from "./invoice.constants.js";
+import { DEFAULT_PAYMENT_TERMS_DAYS, INVOICE_EDITABLE_STATUSES, INVOICE_STATUS, INVOICE_TYPE } from "./invoice.constants.js";
 import { computeTotals, normalizeLineItems } from "./invoice.money.js";
 import { getContractTerms } from "../setting/setting.service.js";
 
@@ -186,13 +186,19 @@ export const createServiceInvoice = async ({ clientId, items, notes, dueDate }) 
   });
 };
 
-/** Brouillon seulement : réaligne la facture sur les lignes actuelles du contrat. */
-export const refreshDraftFromContract = async (invoice, transaction) => {
-  if (invoice.Status !== INVOICE_STATUS.DRAFT) {
-    throw new ConflictError(`La facture ${invoice.InvoiceNumber} a été envoyée : elle ne peut plus être modifiée. Annulez-la et remplacez-la.`);
+/**
+ * Réaligne le paiement d'un contrat sur les lignes actuelles du contrat :
+ * brouillon, ou déjà envoyé au client (même numéro, dates d'émission et
+ * conditions conservées ; on propose ensuite de renvoyer le contrat).
+ * Un paiement payé ou annulé ne se modifie plus.
+ */
+export const refreshFromContract = async (invoice, transaction) => {
+  if (!INVOICE_EDITABLE_STATUSES.includes(invoice.Status)) {
+    throw new ConflictError(`La facture ${invoice.InvoiceNumber} est ${invoice.Status === INVOICE_STATUS.PAID ? "payée" : "annulée"} : elle ne peut plus être modifiée.`);
   }
+  const previousAmount = invoice.Amount;
   await applyContractItems(invoice, invoice.ContractId, transaction);
-  logger.info(`Facture brouillon mise à jour | ${invoice.InvoiceNumber} - ${invoice.Amount}$ TTC`);
+  logger.info(`Facture mise à jour depuis le contrat | ${invoice.InvoiceNumber} (${invoice.Status}) - ${previousAmount}$ → ${invoice.Amount}$ TTC`);
   return invoice;
 };
 
@@ -239,33 +245,48 @@ export const replaceInvoice = async (id, { transaction } = {}) => {
 };
 
 /**
- * Contenu figé une fois envoyée ; seules les notes internes restent modifiables.
- * Les lignes ne se modifient ici que pour une facture de SERVICE en brouillon
- * (celles d'un contrat suivent le contrat).
+ * Modifie une facture tant qu'elle n'est ni payée ni annulée, même envoyée
+ * (même numéro ; on la renvoie au client au besoin). Les lignes ne se
+ * modifient ici que pour une facture de SERVICE (celles d'un contrat suivent
+ * le contrat). Les notes internes restent toujours modifiables.
  */
 export const updateInvoice = async (id, { dueDate, notes, items }) => {
   const invoice = await getInvoiceById(id);
+  const assertEditable = () => {
+    if (!INVOICE_EDITABLE_STATUSES.includes(invoice.Status)) {
+      throw new ConflictError(`La facture ${invoice.InvoiceNumber} est ${invoice.Status === INVOICE_STATUS.PAID ? "payée" : "annulée"} : elle ne peut plus être modifiée.`);
+    }
+  };
 
   if (items !== undefined) {
     if (invoice.Type !== INVOICE_TYPE.SERVICE) {
       throw new BadRequestError("Les lignes d'une facture de contrat se modifient depuis le contrat.");
     }
-    if (invoice.Status !== INVOICE_STATUS.DRAFT) {
-      throw new ConflictError(`La facture ${invoice.InvoiceNumber} a été envoyée : elle ne peut plus être modifiée.`);
-    }
+    assertEditable();
     const lines = normalizeLineItems(items);
     await sequelize.transaction((transaction) => writeLines(invoice, lines, transaction));
   }
 
   if (dueDate !== undefined) {
     if (invoice.Status !== INVOICE_STATUS.DRAFT) {
-      throw new ConflictError("L'échéance d'une facture envoyée ne peut plus être modifiée.");
+      assertEditable();
+      if (invoice.Type === INVOICE_TYPE.CONTRACT) {
+        throw new BadRequestError("L'échéance d'un contrat envoyé suit ses versements : modifiez-la depuis le contrat.");
+      }
+      if (!dueDate) {
+        throw new BadRequestError("Une facture envoyée doit garder une échéance.");
+      }
+      // Échéance repoussée ou avancée : le retard se recalcule tout de suite
+      invoice.Status = dueDate < today() ? INVOICE_STATUS.OVERDUE : INVOICE_STATUS.SENT;
     }
     invoice.DueDate = dueDate || null;
   }
   if (notes !== undefined) invoice.Notes = notes || null;
 
   await invoice.save();
+  if (items !== undefined && invoice.Status !== INVOICE_STATUS.DRAFT) {
+    logger.info(`Facture envoyée modifiée | ${invoice.InvoiceNumber} - ${invoice.Amount}$ TTC`);
+  }
   return invoice;
 };
 

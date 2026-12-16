@@ -27,7 +27,7 @@ export const CONTRACT_PAYMENT_LABELS: Record<InvoiceStatus, string> = {
   cancelled: "Annulé"
 };
 
-/** Envoyée au client : contenu figé, on annule et on remplace. */
+/** Envoyée au client, pas encore payée : encore modifiable (on la renvoie ensuite au client). */
 export const ISSUED_STATUSES: InvoiceStatus[] = ["sent", "overdue"];
 
 export interface InvoiceLine {

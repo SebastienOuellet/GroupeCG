@@ -40,8 +40,12 @@ export class ContractInstallments {
   readonly invoice = input<Invoice | null>(null);
   readonly disabled = input(false);
 
-  /** Contrat à jour après une modification, avec le message à afficher. */
-  readonly changed = output<{ contract: Contract; message: string }>();
+  /**
+   * Contrat à jour après une modification, avec le message à afficher.
+   * `resendable` : le calendrier imprimé sur le contrat a changé (le parent
+   * propose de renvoyer un contrat déjà envoyé) ; faux pour un versement reçu.
+   */
+  readonly changed = output<{ contract: Contract; message: string; resendable?: boolean }>();
   readonly failed = output<string>();
 
   readonly editing = signal(false);
@@ -145,7 +149,8 @@ export class ContractInstallments {
       () => this.contractService.updateContract(this.contract().Id, {
         Installments: this.rows().map((row) => ({ Id: row.Id, DueDate: row.DueDate, Percent: Number(row.Percent) }))
       }),
-      this.rows().length === 0 ? "Versements retirés : paiement unique." : "Versements enregistrés."
+      this.rows().length === 0 ? "Versements retirés : paiement unique." : "Versements enregistrés.",
+      true
     );
     if (saved) this.editing.set(false);
   }
@@ -169,10 +174,10 @@ export class ContractInstallments {
     await this.run(() => this.contractService.unpayInstallment(this.contract().Id, row.Id), `Versement du ${formatShortDate(row.DueDate)} remis à payer.`);
   }
 
-  private async run(action: () => Promise<Contract>, message: string): Promise<boolean> {
+  private async run(action: () => Promise<Contract>, message: string, resendable = false): Promise<boolean> {
     this.busy.set(true);
     try {
-      this.changed.emit({ contract: await action(), message });
+      this.changed.emit({ contract: await action(), message, resendable });
       return true;
     } catch (e) {
       this.failed.emit((e as Error).message);

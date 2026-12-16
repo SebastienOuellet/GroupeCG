@@ -33,10 +33,13 @@ export class InvoiceDetail implements OnInit {
   /** Numéros de TPS/TVQ de l'entreprise (Paramètres › Taxes), affichés à côté des montants de taxes. */
   readonly taxNumbers = signal<TaxNumbers | null>(null);
 
-  /** Seules les factures de service en brouillon ont des lignes modifiables ici. */
+  /**
+   * Lignes modifiables ici : factures de service non payées ni annulées, même
+   * envoyées (même numéro). Celles d'un contrat se modifient depuis le contrat.
+   */
   readonly editableLines = computed(() => {
     const invoice = this.invoice();
-    return invoice?.Type === "service" && invoice.Status === "draft";
+    return invoice?.Type === "service" && (invoice.Status === "draft" || ISSUED_STATUSES.includes(invoice.Status));
   });
 
   readonly statusLabels = INVOICE_STATUS_LABELS;
@@ -112,6 +115,18 @@ export class InvoiceDetail implements OnInit {
     );
   }
 
+  /** Facture de service déjà envoyée : lignes, échéance et notes corrigées sous le même numéro. */
+  saveIssued(): Promise<void> {
+    return this.run(
+      () => this.invoiceService.updateInvoice(this.invoiceId, {
+        items: withoutBlankItems(this.items()),
+        dueDate: this.dueDate || null,
+        notes: this.notes || null
+      }),
+      "Facture modifiée (même numéro). Elle avait déjà été envoyée : remettez-en une copie à jour au client."
+    );
+  }
+
   saveNotes(): Promise<void> {
     return this.run(() => this.invoiceService.updateInvoice(this.invoiceId, { notes: this.notes || null }), "Notes enregistrées.");
   }
@@ -119,7 +134,7 @@ export class InvoiceDetail implements OnInit {
   markSent(): Promise<void> {
     return this.run(
       () => this.invoiceService.markSent(this.invoiceId, this.dueDate || undefined),
-      "Facture marquée envoyée. Son contenu est maintenant figé."
+      "Facture marquée envoyée. Elle reste modifiable tant qu'elle n'est pas payée."
     );
   }
 

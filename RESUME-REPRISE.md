@@ -1,6 +1,6 @@
 # GroupeCG — résumé de reprise
 
-> Dernière mise à jour : 2026-12-16 (versements sur les contrats). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
+> Dernière mise à jour : 2026-12-16 (modification des contrats et factures déjà envoyés). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
 
 ## Repo
 https://github.com/SebastienOuellet/GroupeCG (branche `main`)
@@ -83,6 +83,12 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - PDF et courriel du contrat : un versement par ligne (montant et date) ; la clause A.1 liste les versements.
 - Contrats existants : aucun versement (paiement unique) tant qu'on n'en ajoute pas sur la fiche.
 - ⚠️ Migration `20261216100001-contract-installments` à exécuter sur la DB DigitalOcean (`npm run migrate`).
+
+### Modifier un contrat ou une facture déjà envoyé (16 décembre)
+- Décision de Sébastien : un contrat ou une facture envoyé se **corrige sous le même numéro** (remplace l'ancienne règle « on l'annule et on la recrée »). Payé ou annulé = plus modifiable.
+- Fiche contrat : modifier les éléments d'un contrat envoyé → « Mettre à jour le montant » corrige le paiement en cours (même N°, date d'envoi et conditions figées conservées ; versements reçus figés, l'écart va aux versements restants). Après tout enregistrement qui change quelque chose (formulaire ou calendrier des versements), l'app demande « Renvoyer le contrat au client ? » (ConfirmDialogService) → renvoi par courriel du PDF à jour. Sans courriel au dossier : message pour remettre le PDF.
+- Fiche facture de service envoyée : lignes et échéance modifiables (même N°) ; l'échéance recalcule « en retard » / « envoyée ». Pas d'envoi par courriel des factures de service (n'existe pas encore).
+- Backend : `INVOICE_EDITABLE_STATUSES`, `invoiceService.refreshFromContract` (remplace `refreshDraftFromContract`). `invoiceAction: "replace"` reste dans l'API mais l'interface ne le propose plus. Aucune migration.
 
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 

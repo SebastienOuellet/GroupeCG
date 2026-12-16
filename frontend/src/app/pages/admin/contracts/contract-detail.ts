@@ -19,7 +19,8 @@ import { ContractInstallments } from "./contract-installments/contract-installme
  */
 interface InvoiceQuestion {
   invoice: Invoice;
-  mode: "update" | "replace";
+  /** "draft" : pas encore envoyé ; "issued" : déjà envoyé au client (corrigé sous le même numéro). */
+  mode: "draft" | "issued";
   newTotal: number;
 }
 
@@ -117,7 +118,7 @@ export class ContractDetail implements OnInit {
   }
 
   /** Versements modifiés ou reçus : seuls les versements et le paiement changent, le formulaire en cours est gardé. */
-  async onInstallmentsChanged({ contract, message }: { contract: Contract; message: string }): Promise<void> {
+  async onInstallmentsChanged({ contract, message, resendable }: { contract: Contract; message: string; resendable?: boolean }): Promise<void> {
     this.contract.update((current) => (current ? { ...current, Installments: contract.Installments } : contract));
     this.error.set(null);
     try {
@@ -125,7 +126,10 @@ export class ContractDetail implements OnInit {
       this.info.set(this.activeInvoice()?.Status === "paid" ? `${message} Le contrat est entièrement payé.` : message);
     } catch (e) {
       this.error.set((e as Error).message);
+      return;
     }
+    // Calendrier des versements modifié : il est imprimé sur le contrat
+    if (resendable) await this.offerResend();
   }
 
   onInstallmentsFailed(message: string): void {
@@ -145,7 +149,7 @@ export class ContractDetail implements OnInit {
     if (invoice && this.itemsChanged() && invoice.Status !== "paid") {
       this.question.set({
         invoice,
-        mode: invoice.Status === "draft" ? "update" : "replace",
+        mode: invoice.Status === "draft" ? "draft" : "issued",
         newTotal: computeTotals(withoutBlankItems(this.items())).total
       });
       this.questionDialog()?.nativeElement.showModal();
@@ -160,7 +164,17 @@ export class ContractDetail implements OnInit {
     if (action) void this.persist(action);
   }
 
+  /** Champs du formulaire (hors éléments) : sert à savoir si quelque chose a changé. */
+  private formSnapshot(source: Partial<Contract>): string {
+    const routeId = source.RouteId ? Number(source.RouteId) : null;
+    return JSON.stringify([routeId, source.StartDate ?? null, source.EndDate ?? null, source.Status ?? null, (source.Notes ?? "").trim()]);
+  }
+
   private async persist(invoiceAction: ContractInvoiceAction): Promise<void> {
+    const saved = this.contract();
+    const modified = !saved
+      || this.itemsChanged()
+      || this.formSnapshot(this.form) !== this.formSnapshot(saved);
     const paidInvoice = this.activeInvoice()?.Status === "paid" && this.itemsChanged() ? this.activeInvoice() : null;
     this.saving.set(true);
     this.error.set(null);
@@ -180,8 +194,40 @@ export class ContractDetail implements OnInit {
       this.info.set(this.syncMessage(updated, paidInvoice));
     } catch (e) {
       this.error.set((e as Error).message);
+      return;
     } finally {
       this.saving.set(false);
+    }
+    // Rien n'a changé (Enregistrer cliqué deux fois) : pas de question inutile
+    if (modified) await this.offerResend();
+  }
+
+  /**
+   * Contrat déjà envoyé au client et modifié : on demande s'il faut lui
+   * renvoyer le contrat à jour par courriel (le serveur garde les dates
+   * d'émission et d'échéance ; seul le contenu change).
+   */
+  private async offerResend(): Promise<void> {
+    const contract = this.contract();
+    const invoice = this.activeInvoice();
+    if (!contract || contract.Status === "cancelled" || !invoice || !this.isIssued(invoice)) return;
+
+    const email = contract.Client?.Email?.trim();
+    const saved = this.info() ?? "Contrat enregistré.";
+    if (!email) {
+      this.info.set(`${saved} Le contrat avait déjà été envoyé au client, mais il n'a pas d'adresse courriel : téléchargez le contrat à jour pour le lui remettre.`);
+      return;
+    }
+    const confirmed = await this.confirmDialog.ask({
+      title: "Renvoyer le contrat au client ?",
+      message: `Ce contrat a déjà été envoyé au client. Lui renvoyer le contrat modifié (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}) par courriel à ${email} ?`,
+      confirmLabel: "Renvoyer par courriel",
+      cancelLabel: "Pas maintenant"
+    });
+    if (confirmed) {
+      await this.sendByEmail(saved);
+    } else {
+      this.info.set(`${saved} Le contrat n'a pas été renvoyé au client (bouton « Renvoyer au client » au besoin).`);
     }
   }
 
@@ -229,10 +275,10 @@ export class ContractDetail implements OnInit {
 
   /** Envoyé autrement (remis en main propre, poste...) : aucun courriel ne part. */
   async markSent(invoice: Invoice): Promise<void> {
-    if (!(await this.confirmDialog.ask({ message: "Marquer le contrat comme envoyé au client sans l'envoyer par courriel ? Le montant sera figé.", confirmLabel: "Marquer envoyé" }))) return;
+    if (!(await this.confirmDialog.ask({ message: "Marquer le contrat comme envoyé au client sans l'envoyer par courriel ? Il restera modifiable ; on vous proposera de le renvoyer après une modification.", confirmLabel: "Marquer envoyé" }))) return;
     return this.invoiceAction(
       () => this.invoiceService.markSent(invoice.Id, this.dueDate || undefined),
-      "Contrat marqué envoyé au client. Le montant est maintenant figé."
+      "Contrat marqué envoyé au client."
     );
   }
 
@@ -254,7 +300,8 @@ export class ContractDetail implements OnInit {
     this.sendDialog()?.close();
   }
 
-  async sendByEmail(): Promise<void> {
+  /** `before` : message de l'action précédente à garder devant le résultat de l'envoi. */
+  async sendByEmail(before?: string): Promise<void> {
     this.saving.set(true);
     this.error.set(null);
     this.info.set(null);
@@ -263,6 +310,7 @@ export class ContractDetail implements OnInit {
       this.closeSendDialog();
       await this.reloadInvoices();
       this.info.set(
+        (before ? `${before} ` : "") +
         `Contrat envoyé par courriel à ${result.sentTo}.` +
           (result.dryRun ? " Mode test (SMTP non configuré ou CONTRACT_EMAIL_DRY_RUN=true) : le courriel a seulement été journalisé, rien n'est parti." : "")
       );

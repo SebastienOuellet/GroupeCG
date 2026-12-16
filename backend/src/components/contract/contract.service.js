@@ -185,8 +185,11 @@ export const createContract = async (contractInfo) => {
  * Modifie un contrat et, au besoin, sa facture en cours.
  *
  * `invoiceAction` (choix de l'utilisateur quand les lignes changent) :
- *  - "update"  : facture brouillon → réalignée sur les nouvelles lignes
+ *  - "update"  : facture brouillon ou envoyée → réalignée sur les nouvelles
+ *                lignes, même numéro (l'interface propose ensuite de renvoyer
+ *                le contrat au client par courriel)
  *  - "replace" : facture envoyée   → annulée + nouvelle facture brouillon
+ *                (gardé pour l'API ; l'interface ne le propose plus)
  *  - "none"    : facture laissée telle quelle (défaut)
  * Une facture payée n'est jamais touchée.
  *
@@ -241,9 +244,9 @@ export const updateContract = async (id, contractInfo) => {
     } else if (!invoice && contract.Status === CONTRACT_STATUS.ACTIVE) {
       invoice = await invoiceService.createInvoiceFromContract(contract.Id, { transaction });
       action = "created";
-    } else if (invoice && itemsChanged) {
+    } else if (invoice && itemsChanged && invoice.Status !== INVOICE_STATUS.PAID) {
       if (invoiceAction === CONTRACT_INVOICE_ACTION.UPDATE) {
-        await invoiceService.refreshDraftFromContract(invoice, transaction);
+        await invoiceService.refreshFromContract(invoice, transaction);
         action = "updated";
       } else if (invoiceAction === CONTRACT_INVOICE_ACTION.REPLACE) {
         if (!INVOICE_ISSUED_STATUSES.includes(invoice.Status)) {
@@ -341,8 +344,8 @@ export const getItemSuggestions = async () => {
  * mais reste dans l'historique (passages, paiements).
  *
  * Paiement en cours :
- *  - brouillon ou envoyé non payé → annulé (une facture envoyée ne se modifie
- *    pas : on l'annule, elle garde son numéro dans l'historique) ;
+ *  - brouillon ou envoyé non payé → annulé (il garde son numéro dans
+ *    l'historique) ;
  *  - payé → laissé tel quel (remboursement éventuel à régler à la main).
  *
  * Retourne le contrat + `InvoiceSync` { action, invoiceNumber }.

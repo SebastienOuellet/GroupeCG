@@ -74,7 +74,7 @@ const main = async () => {
       try {
         invoice = await sequelize.transaction(async (transaction) =>
           active
-            ? invoiceService.refreshDraftFromContract(active, transaction)
+            ? invoiceService.refreshFromContract(active, transaction)
             : invoiceService.createInvoiceFromContract(contract.Id, { transaction })
         );
         invoice = await invoiceService.sendInvoice(invoice.Id, { dueDate });
