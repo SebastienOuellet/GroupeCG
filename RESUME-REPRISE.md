@@ -120,6 +120,12 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - Colonne « Contrat » : « Actif · 2026-2027 » (saison la plus récente des contrats `active`) ou « Aucun ». `GET /client` renvoie `ActiveContractCount` et `ActiveContractSeason` (sous-requêtes, aucune migration).
 - Sur téléphone, l'en-tête du tableau est masqué : pas de tri ni de filtres de colonnes, la recherche reste.
 
+### Connexion sécurisée du portail client (16 décembre)
+- `/portail` ne se connecte plus avec référence + numéro de contrat (tous deux imprimés sur le contrat, faciles à deviner). Le client entre son **numéro de référence et le courriel inscrit au contrat** ; si les deux correspondent (casse et espaces ignorés), un **lien à usage unique valide 15 minutes** part par courriel avec notre gabarit (pas les courriels Firebase, pas de compte client Firebase). Réponse identique que le contrat existe ou non, envoi non attendu (aucun écart de temps révélateur).
+- Lien `/portail/connexion#jeton=…` : jeton dans le fragment (jamais dans les journaux du serveur web ni le Referer), retiré de l'adresse aussitôt lu ; le client clique « Accéder à mon contrat » pour le consommer (les filtres anti-hameçonnage qui ouvrent les liens ne le brûlent pas). Consommation atomique : deux clics simultanés n'ouvrent qu'une session. Ensuite, même session HMAC de 30 min qu'avant.
+- Table `PortalLoginLinks` (empreinte SHA-256 du jeton seulement, courriel, IP de demande et d'utilisation, purge après 30 jours) : sert aussi de preuve de possession du courriel pour la future signature du contrat dans l'app. Au plus 3 liens par contrat / 15 min, en plus du rate limit IP (10 / 15 min, partagé entre demande et validation).
+- ⚠️ Migration `20261216400001-portal-login-links` à exécuter sur la DB DigitalOcean (`npm run migrate`). `PUBLIC_BASE_URL` doit être l'URL du frontend (lien du courriel). Les courriels partent par le fournisseur transactionnel (SMTP2GO dès qu'il est configuré, sinon journalisés seulement).
+
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 
 ## Pour redémarrer sur un autre PC

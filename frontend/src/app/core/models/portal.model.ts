@@ -1,11 +1,17 @@
 import { Contract, Tenant } from "./domain.model";
 import { Suppressions } from "./consent";
 
-export interface PortalLoginRequest {
+/** Étape 1 : demande d'un lien de connexion (numéro de référence + courriel au contrat). */
+export interface PortalLoginLinkRequest {
   reference: string;
-  contractNumber: number;
+  email: string;
 }
 
+export interface PortalLoginLinkResponse {
+  message: string;
+}
+
+/** Étape 2 : le jeton du lien reçu par courriel est échangé contre une session. */
 export interface PortalLoginResponse {
   token: string;
 }

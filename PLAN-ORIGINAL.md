@@ -9,7 +9,7 @@ GroupeCG doit devenir un « FolloSOFT propre et lean » pour petits déneigeurs 
 - Canaux : SMS (Twilio) + courriel (SMTP2GO/nodemailer déjà en place). Voix : abstraction prévue, non implémentée. **Fournisseur swappable obligatoire** (abstraction provider).
 - Français seulement.
 - Déclencheurs de notifications : envoi manuel admin **et** opérateur qui démarre sa route.
-- Comptes : admin + opérateur (Firebase). Les clients ne se connectent pas — portail public libre-service via **référence client `YY-XXXX` + numéro de contrat** (pas le code postal).
+- Comptes : admin + opérateur (Firebase). Les clients ne se connectent pas — portail public libre-service via **référence client `YY-XXXX` + courriel au contrat → lien de connexion à usage unique envoyé par courriel** (déc. 2026 ; avant : référence + numéro de contrat).
 - Référence style FolloSOFT : un client reçoit un code stable de 4-5 chiffres à sa création (ex. `1001`), agrémenté de l'année en cours → référence `26-1001` pour la saison 2026-2027, `27-1001` la suivante. Chaque contrat a en plus son propre numéro de contrat chaque année.
 - Scope MVP : gestion + notifications + rappels de renouvellement + facturation simple (sans passerelle de paiement).
 - Rôle opérateur modélisé dès maintenant, interface mobile en phase 5.
@@ -116,7 +116,7 @@ Dépendances npm backend : `twilio`, `node-cron`, `express-rate-limit`.
 | notification | `/api/notification` | POST `/send` (cible route/contrat/tous + canaux + corps ou template → Batch + Deliveries), GET `/batches`, `/batches/:id`, `/batches/:id/deliveries` | admin |
 | invoice | `/api/invoice` | CRUD, POST `/:id/mark-paid`, filtres | admin |
 | consent | `/api/consent` | GET `/logs?address=`, GET/POST/DELETE `/suppressed` (ré-abonnement documenté → ConsentLog) | admin |
-| portal | `/api/portal` | **public** : POST `/login` {reference, contractNumber} (ex. `26-1001` + `4482`) → token HMAC stateless `{contractId, exp +30min}` (`PORTAL_TOKEN_SECRET`) ; puis header `X-Portal-Token` : GET `/me`, POST/PUT/DELETE `/tenants`, PUT `/preferences`. Réponse d'erreur générique (jamais préciser quel champ est faux), rate limit strict | `authRequired: false` |
+| portal | `/api/portal` | **public** : POST `/login-link` {reference, email} → 202 générique + lien à usage unique (15 min) par courriel ; POST `/login-link/verify` {token} → token HMAC stateless `{contractId, exp +30min}` (`PORTAL_TOKEN_SECRET`) ; puis header `X-Portal-Token` : GET `/me`, POST/PUT/DELETE `/tenants`, PUT `/preferences`. Réponse d'erreur générique (jamais préciser quel champ est faux), rate limit strict | `authRequired: false` |
 | webhook | `/api/webhook` | **public** : POST `/twilio/sms` (ARRET/STOP/ARRÊT → SuppressedContacts + révocation SmsConsent des Clients/Tenants correspondants + ConsentLog ; START/OUI → retrait + ConsentLog ; réponse TwiML FR), POST `/twilio/status` (maj Delivery via ProviderMessageId). Signature Twilio validée | `authRequired: false` |
 | unsubscribe | `/api/unsubscribe` | **public** : GET `?e=<email>&t=<hmac>`, POST `/confirm` → suppression + révocation EmailConsent + ConsentLog. Token = `HMAC-SHA256(email, UNSUBSCRIBE_SECRET)`, stateless | `authRequired: false` |
 | routeRun | `/api/route-run` | (phase 5) GET `/my-routes`, POST `/start` {routeId} → RouteRun + Stops + Batch `route_start`, PUT `/stops/:id`, POST `/:id/complete` | admin+operator |
@@ -174,7 +174,8 @@ Routage (`app.routes.ts`) :
 /factures                   liste, filtres, marquer payée
 /parametres                 utilisateurs et rôles
 --- Public (aucun guard) ---
-/portail                    connexion : référence client YY-XXXX + numéro de contrat
+/portail                    connexion : référence client YY-XXXX + courriel → lien par courriel
+/portail/connexion          arrivée du lien (#jeton=…), un clic pour ouvrir la session
 /portail/gestion            gestion locataires + préférences (token sessionStorage, header X-Portal-Token)
 /desabonnement              confirmation désabonnement courriel
 --- Opérateur (authGuard + roleGuard('operator'), mobile-first, phase 5) ---

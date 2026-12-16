@@ -54,6 +54,33 @@
     }
   }
 
+  // Confirmation « Vérifiez vos courriels » après la demande de lien.
+  &__success {
+    padding: 0.75rem 0.875rem;
+    background: #edf7ee;
+    border-left: 4px solid #2e7d32;
+    border-radius: 6px;
+    color: var(--color-text);
+    font-size: 0.875rem;
+    line-height: 1.45;
+
+    strong {
+      display: block;
+      margin-bottom: 0.25rem;
+      color: #2e7d32;
+    }
+
+    p {
+      margin: 0;
+    }
+  }
+
+  // Lien affiché comme le bouton principal (page d'arrivée du lien).
+  &__link-btn {
+    text-align: center;
+    text-decoration: none;
+  }
+
   &__hint {
     margin: 0;
     text-align: center;

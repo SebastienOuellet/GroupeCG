@@ -10,29 +10,38 @@
       </div>
     }
 
-    <p class="portal-card__hint">Gérez les personnes à joindre chez vous pour les avis de déneigement.</p>
+    @if (sent(); as message) {
+      <div class="portal-card__success" role="status">
+        <strong>Vérifiez vos courriels</strong>
+        <p>{{ message }}</p>
+      </div>
+      <p class="portal-card__hint">Pas reçu ? Regardez dans les courriels indésirables, puis réessayez dans quelques minutes.</p>
+      <button type="button" class="btn-secondary" (click)="restart()">Demander un nouveau lien</button>
+    } @else {
+      <p class="portal-card__hint">Gérez les personnes à joindre chez vous pour les avis de déneigement.</p>
 
-    <label class="field">
-      <span>Référence client (ex. 26-1001)</span>
-      <input name="reference" [(ngModel)]="reference" required autocomplete="off" />
-    </label>
+      <label class="field">
+        <span>Numéro de référence (ex. 26-1001)</span>
+        <input name="reference" [(ngModel)]="reference" required autocomplete="off" />
+      </label>
 
-    <label class="field">
-      <span>Numéro de contrat</span>
-      <input name="contractNumber" [(ngModel)]="contractNumber" inputmode="numeric" required autocomplete="off" />
-    </label>
+      <label class="field">
+        <span>Courriel inscrit au contrat</span>
+        <input name="email" type="email" [(ngModel)]="email" required autocomplete="email" inputmode="email" />
+      </label>
 
-    @if (error()) {
-      <p class="portal-card__error">{{ error() }}</p>
+      @if (error()) {
+        <p class="portal-card__error">{{ error() }}</p>
+      }
+
+      <button type="submit" class="btn-primary" [disabled]="loading()">
+        {{ loading() ? "Envoi..." : "Recevoir mon lien de connexion" }}
+      </button>
+
+      <p class="portal-card__hint">
+        Le numéro de référence se trouve sur votre contrat de déneigement. Un lien de connexion vous sera envoyé par courriel.
+      </p>
     }
-
-    <button type="submit" class="btn-primary" [disabled]="loading()">
-      {{ loading() ? "Vérification..." : "Accéder à mon dossier" }}
-    </button>
-
-    <p class="portal-card__hint">
-      Ces informations se trouvent sur votre contrat de déneigement.
-    </p>
 
     <a class="portal-card__staff" routerLink="/login">Accès employés</a>
   </form>

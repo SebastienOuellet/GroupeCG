@@ -1,4 +1,19 @@
+import crypto from "node:crypto";
+import { Op } from "sequelize";
 import db from "../../../models/index.js";
+import { ConfigService } from "../../config/configService.js";
+import { logger } from "../../config/logger.js";
+import { getTransactionalEmailProvider } from "../../notifications/providerFactory.js";
+import { buildPortalLoginEmail } from "../../notifications/PortalEmailBuilder.js";
+import {
+  INVALID_LOGIN_LINK_MESSAGE,
+  LOGIN_LINK_MAX_PER_WINDOW,
+  LOGIN_LINK_RETENTION_DAYS,
+  LOGIN_LINK_SENT_MESSAGE,
+  LOGIN_LINK_TOKEN_BYTES,
+  LOGIN_LINK_TTL_MINUTES,
+  LOGIN_LINK_WINDOW_MINUTES
+} from "./portal.constants.js";
 import { BadRequestError, ForbiddenError, UnauthorizedError } from "../../errors/Errors.js";
 import { signPortalToken } from "./portal.token.js";
 import * as tenantService from "../tenant/tenant.service.js";
@@ -6,32 +21,96 @@ import * as consentService from "../consent/consent.service.js";
 import { CONSENT_METHODS, PERSON_TYPES } from "../consent/consent.constants.js";
 import { CHANNELS } from "../notification/notification.constants.js";
 
-const { Contract, Client, ServiceAddress, Tenant } = db;
+const { Contract, Client, ServiceAddress, Tenant, PortalLoginLink } = db;
 
-const GENERIC_LOGIN_ERROR = "Référence ou numéro de contrat invalide.";
+const configService = new ConfigService();
+
+const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
+const normalizeEmail = (email) => String(email ?? "").trim().toLowerCase();
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60 * 1000);
+
+const buildLoginUrl = (token) =>
+  // Jeton dans le fragment (#) : jamais envoyé au serveur web ni dans le Referer.
+  `${configService.get("PUBLIC_BASE_URL").replace(/\/$/, "")}/portail/connexion#jeton=${token}`;
+
+const clientDisplayName = (client) => client.FirstName || client.CompanyName || null;
 
 /**
- * Authentification du portail: référence client (YY-XXXX) + numéro de
- * contrat. Message d'erreur volontairement générique (ne précise jamais
- * quel champ est en cause) pour ne pas faciliter l'énumération.
+ * Étape 1 de la connexion : numéro de référence (YY-XXXX) + courriel du client
+ * au contrat. Si les deux correspondent, un lien à usage unique part par
+ * courriel (notre gabarit). La réponse est toujours la même, que le contrat
+ * existe ou non, et l'envoi n'est pas attendu (pas d'écart de temps révélateur).
  */
-export const login = async ({ reference, contractNumber }) => {
-  if (!reference || !contractNumber) {
-    throw new BadRequestError("La référence et le numéro de contrat sont requis.");
+export const requestLoginLink = async ({ reference, email }, ipAddress) => {
+  const normalizedEmail = normalizeEmail(email);
+  if (!reference || !String(reference).trim() || !normalizedEmail) {
+    throw new BadRequestError("Le numéro de référence et le courriel sont requis.");
   }
 
   const contract = await Contract.findOne({
-    where: {
-      Reference: String(reference).trim(),
-      ContractNumber: Number(contractNumber)
-    }
+    where: { Reference: String(reference).trim().toUpperCase() },
+    include: [{ model: Client, as: "Client" }]
   });
 
-  if (!contract) {
-    throw new UnauthorizedError(GENERIC_LOGIN_ERROR);
+  if (contract && normalizeEmail(contract.Client?.Email) === normalizedEmail) {
+    const recentCount = await PortalLoginLink.count({
+      where: { ContractId: contract.Id, createdAt: { [Op.gte]: minutesAgo(LOGIN_LINK_WINDOW_MINUTES) } }
+    });
+
+    if (recentCount < LOGIN_LINK_MAX_PER_WINDOW) {
+      const token = crypto.randomBytes(LOGIN_LINK_TOKEN_BYTES).toString("base64url");
+      await PortalLoginLink.create({
+        ContractId: contract.Id,
+        TokenHash: hashToken(token),
+        Email: normalizedEmail,
+        ExpiresAt: new Date(Date.now() + LOGIN_LINK_TTL_MINUTES * 60 * 1000),
+        RequestIp: ipAddress ?? null
+      });
+
+      const message = buildPortalLoginEmail({
+        name: clientDisplayName(contract.Client),
+        reference: contract.Reference,
+        loginUrl: buildLoginUrl(token)
+      });
+      getTransactionalEmailProvider()
+        .send({ to: contract.Client.Email, ...message })
+        .then(() => logger.info(`Lien de connexion au portail envoyé | contrat: ${contract.Reference}`))
+        .catch((error) => logger.error(`Échec d'envoi du lien de connexion au portail | contrat: ${contract.Reference} - ${error.message}`));
+    } else {
+      logger.warn(`Trop de liens de connexion demandés | contrat: ${contract.Reference} - ip: ${ipAddress}`);
+    }
   }
 
-  return { token: signPortalToken(contract.Id) };
+  PortalLoginLink.destroy({ where: { createdAt: { [Op.lt]: new Date(Date.now() - LOGIN_LINK_RETENTION_DAYS * 86400000) } } }).catch(
+    (error) => logger.error(`Purge des liens de connexion au portail : ${error.message}`)
+  );
+
+  return { message: LOGIN_LINK_SENT_MESSAGE };
+};
+
+/**
+ * Étape 2 : le client ouvre le lien. Le jeton est consommé de façon atomique
+ * (UPDATE … WHERE UsedAt IS NULL) : deux clics simultanés n'ouvrent pas deux sessions.
+ */
+export const verifyLoginLink = async ({ token }, ipAddress) => {
+  if (!token || typeof token !== "string") {
+    throw new UnauthorizedError(INVALID_LOGIN_LINK_MESSAGE);
+  }
+
+  const now = new Date();
+  const [count, rows] = await PortalLoginLink.update(
+    { UsedAt: now, UsedIp: ipAddress ?? null },
+    {
+      where: { TokenHash: hashToken(token), UsedAt: null, ExpiresAt: { [Op.gt]: now } },
+      returning: true
+    }
+  );
+
+  if (count !== 1) {
+    throw new UnauthorizedError(INVALID_LOGIN_LINK_MESSAGE);
+  }
+
+  return { token: signPortalToken(rows[0].ContractId) };
 };
 
 /** Charge le contrat scopé à la session (le seul que le token autorise). */

@@ -3,10 +3,17 @@ import { portalAuth } from "./portal.auth.js";
 import { portalRateLimit, portalTrackingRateLimit, publicRateLimit } from "../../middlewares/rateLimit.js";
 import { getPortalTracking } from "../tracking/tracking.service.js";
 
-const login = async (req, res, next) => {
+const requestLoginLink = async (req, res, next) => {
   try {
-    const result = await portalService.login(req.body);
-    res.status(200).json(result);
+    res.status(202).json(await portalService.requestLoginLink(req.body ?? {}, req.ip));
+  } catch (error) {
+    next(error);
+  }
+};
+
+const verifyLoginLink = async (req, res, next) => {
+  try {
+    res.status(200).json(await portalService.verifyLoginLink(req.body ?? {}, req.ip));
   } catch (error) {
     next(error);
   }
@@ -67,7 +74,8 @@ const getTracking = async (req, res, next) => {
 
 export const portalController = {
   routes: [
-    { method: "POST", url: "/login", middleware: [portalRateLimit, login], authRequired: false },
+    { method: "POST", url: "/login-link", middleware: [portalRateLimit, requestLoginLink], authRequired: false },
+    { method: "POST", url: "/login-link/verify", middleware: [portalRateLimit, verifyLoginLink], authRequired: false },
     { method: "GET", url: "/me", middleware: [publicRateLimit, portalAuth, getMe], authRequired: false },
     { method: "GET", url: "/tracking", middleware: [portalTrackingRateLimit, portalAuth, getTracking], authRequired: false },
     { method: "POST", url: "/tenants", middleware: [publicRateLimit, portalAuth, createTenant], authRequired: false },

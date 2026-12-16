@@ -3,7 +3,7 @@ import { UnauthorizedError } from "../../errors/Errors.js";
 
 /**
  * Authentifie une requête du portail public via le header X-Portal-Token
- * (pas de Firebase ici — les clients n'ont pas de compte). Attache
+ * (pas de Firebase ici — session ouverte par le lien envoyé au courriel du contrat). Attache
  * `req.portalContractId`.
  */
 export const portalAuth = (req, res, next) => {

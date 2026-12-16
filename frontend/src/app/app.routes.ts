@@ -19,6 +19,10 @@ export const routes: Routes = [
     loadComponent: () => import("./pages/public/portal/portal-login").then((m) => m.PortalLogin)
   },
   {
+    path: "portail/connexion",
+    loadComponent: () => import("./pages/public/portal/portal-link").then((m) => m.PortalLink)
+  },
+  {
     path: "portail/gestion",
     canMatch: [portalGuard],
     loadComponent: () => import("./pages/public/portal/portal-manage").then((m) => m.PortalManage)
