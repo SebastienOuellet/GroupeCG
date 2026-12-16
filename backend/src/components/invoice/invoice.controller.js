@@ -31,9 +31,9 @@ const createInvoice = async (req, res, next) => {
     const { contractId, clientId, items, notes, dueDate } = req.body;
     let invoice;
     if (contractId) {
-      invoice = await invoiceService.createInvoiceFromContract(Number(contractId));
+      invoice = await invoiceService.createInvoiceFromContract(Number(contractId), { audit: { actor: req.user } });
     } else if (clientId) {
-      invoice = await invoiceService.createServiceInvoice({ clientId: Number(clientId), items, notes, dueDate });
+      invoice = await invoiceService.createServiceInvoice({ clientId: Number(clientId), items, notes, dueDate }, { audit: { actor: req.user } });
     } else {
       throw new BadRequestError("contractId ou clientId est requis.");
     }
@@ -46,7 +46,7 @@ const createInvoice = async (req, res, next) => {
 const updateInvoice = async (req, res, next) => {
   try {
     const { dueDate, notes, items } = req.body;
-    const invoice = await invoiceService.updateInvoice(req.params.id, { dueDate, notes, items });
+    const invoice = await invoiceService.updateInvoice(req.params.id, { dueDate, notes, items }, { audit: { actor: req.user } });
     res.status(200).json(await invoiceService.getInvoiceById(invoice.Id));
   } catch (error) {
     next(error);
@@ -55,7 +55,7 @@ const updateInvoice = async (req, res, next) => {
 
 const sendInvoice = async (req, res, next) => {
   try {
-    res.status(200).json(await invoiceService.sendInvoice(req.params.id, { dueDate: req.body?.dueDate }));
+    res.status(200).json(await invoiceService.sendInvoice(req.params.id, { dueDate: req.body?.dueDate, audit: { actor: req.user } }));
   } catch (error) {
     next(error);
   }
@@ -63,7 +63,7 @@ const sendInvoice = async (req, res, next) => {
 
 const markPaid = async (req, res, next) => {
   try {
-    res.status(200).json(await invoiceService.markPaid(req.params.id));
+    res.status(200).json(await invoiceService.markPaid(req.params.id, { audit: { actor: req.user } }));
   } catch (error) {
     next(error);
   }
@@ -71,7 +71,7 @@ const markPaid = async (req, res, next) => {
 
 const replaceInvoice = async (req, res, next) => {
   try {
-    const invoice = await invoiceService.replaceInvoice(req.params.id);
+    const invoice = await invoiceService.replaceInvoice(req.params.id, { audit: { actor: req.user } });
     res.status(201).json(await invoiceService.getInvoiceById(invoice.Id));
   } catch (error) {
     next(error);
@@ -80,7 +80,7 @@ const replaceInvoice = async (req, res, next) => {
 
 const cancelInvoice = async (req, res, next) => {
   try {
-    res.status(200).json(await invoiceService.cancelInvoice(req.params.id));
+    res.status(200).json(await invoiceService.cancelInvoice(req.params.id, { audit: { actor: req.user } }));
   } catch (error) {
     next(error);
   }

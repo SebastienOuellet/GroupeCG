@@ -1,0 +1,42 @@
+<div class="card">
+  <h2>Historique des modifications</h2>
+  @if (error()) {
+    <div class="error-banner">{{ error() }}</div>
+  } @else if (loading()) {
+    <p class="empty-state">Chargement...</p>
+  } @else if (entries().length === 0) {
+    <p class="empty-state">Aucune modification enregistrée depuis la mise en place de l'historique.</p>
+  } @else {
+    <ol class="history">
+      @for (entry of entries(); track entry.Id) {
+        <li class="history__entry history__entry--{{ entry.Action }}">
+          <div class="history__head">
+            <span class="history__action">{{ actionLabel(entry.Action) }}</span>
+            <time class="history__when" [attr.datetime]="entry.createdAt">{{ formatDate(entry.createdAt) }}</time>
+            <span class="history__who">{{ entry.UserName || "Inconnu" }}</span>
+          </div>
+          <p class="history__summary">{{ entry.Summary }}</p>
+          @if (entry.Reason) {
+            <p class="history__reason"><strong>Motif :</strong> {{ entry.Reason }}</p>
+          }
+          @if (entry.Changes?.length) {
+            <table class="history__changes">
+              <thead>
+                <tr><th>Champ</th><th>Avant</th><th>Après</th></tr>
+              </thead>
+              <tbody>
+                @for (change of entry.Changes; track change.field) {
+                  <tr>
+                    <th scope="row">{{ change.label }}</th>
+                    <td class="history__before">{{ change.before ?? "—" }}</td>
+                    <td class="history__after">{{ change.after ?? "—" }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </li>
+      }
+    </ol>
+  }
+</div>

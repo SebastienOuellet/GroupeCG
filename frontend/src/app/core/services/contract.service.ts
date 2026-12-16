@@ -2,6 +2,7 @@ import { inject, Injectable } from "@angular/core";
 import { ApiService } from "../api.service";
 import { Invoice } from "../models/invoice.model";
 import { Contract, ContractUpdate, RolloverResult } from "../models/domain.model";
+import { CancellationReasonCode } from "../models/history.model";
 
 export interface ContractSendResult {
   sentTo: string;
@@ -48,9 +49,12 @@ export class ContractService {
     return this.api.put<Contract>(`contract/${id}`, contract);
   }
 
-  /** Annule le contrat ; son paiement non payé (brouillon ou envoyé) est annulé aussi. */
-  cancelContract(id: number): Promise<Contract> {
-    return this.api.post<Contract>(`contract/${id}/cancel`, {});
+  /**
+   * Annule le contrat ; son paiement non payé (brouillon ou envoyé) est annulé aussi.
+   * Motif obligatoire ; `reason` (précisions) obligatoire pour « Autre ».
+   */
+  cancelContract(id: number, reasonCode: CancellationReasonCode, reason: string): Promise<Contract> {
+    return this.api.post<Contract>(`contract/${id}/cancel`, { reasonCode, reason });
   }
 
   /** Suppression définitive : seulement si rien n'a été envoyé au client ni passé en tournée. */

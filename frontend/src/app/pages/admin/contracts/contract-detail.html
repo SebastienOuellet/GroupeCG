@@ -35,6 +35,21 @@
           <th>Saison</th>
           <td>{{ c.SeasonStartYear }}-{{ c.SeasonStartYear + 1 }}</td>
         </tr>
+        @if (c.Status === "cancelled") {
+          <tr class="cancelled-row">
+            <th>Annulé</th>
+            <td>
+              @if (c.CancellationReasonCode) {
+                <strong>{{ cancellationReasonLabel(c.CancellationReasonCode) }}</strong>{{ c.CancellationReason ? " : " + c.CancellationReason : "" }}
+              } @else {
+                Motif non indiqué (annulé avant l'ajout du motif obligatoire)
+              }
+              @if (c.CancelledAt) {
+                <span class="cancelled-row__date">le {{ formatCancelledAt(c.CancelledAt) }}</span>
+              }
+            </td>
+          </tr>
+        }
         @if (c.RenewedFromContractId) {
           <tr>
             <th>Renouvelé depuis</th>
@@ -72,7 +87,9 @@
             <option value="draft">Brouillon</option>
             <option value="active">Actif</option>
             <option value="completed">Terminé</option>
-            <option value="cancelled">Annulé</option>
+            @if (c.Status === "cancelled") {
+              <option value="cancelled">Annulé</option>
+            }
           </select>
         </label>
       </div>
@@ -199,13 +216,15 @@
     }
   </div>
 
+  <app-change-history [contractId]="c.Id" />
+
   <div class="card danger-zone">
     <h2>Annuler ou supprimer</h2>
     @if (c.Status === "cancelled") {
       <p class="form-hint">Ce contrat est annulé. Pour le réactiver, changez son statut dans « Modifier ».</p>
     } @else {
       <p class="form-hint">
-        Annuler retire le contrat de sa route, des tournées et des avis ; il reste dans l'historique.
+        Annuler retire le contrat de sa route, des tournées et des avis ; il reste dans l'historique. Le motif est demandé.
         Un montant envoyé mais non payé est annulé ; un montant payé est conservé.
       </p>
     }
@@ -242,6 +261,34 @@
       </button>
     </ng-container>
   </app-pdf-dialog>
+
+  <dialog #cancelDialog class="question-dialog" aria-labelledby="cancel-title">
+    <h2 id="cancel-title">Annuler le contrat {{ c.Reference }}</h2>
+    <p>Il sera retiré de sa route, des tournées et des avis aux résidents. {{ cancelConsequence() }}</p>
+    <form (ngSubmit)="confirmCancel()">
+      <label class="form-field">
+        <span>Motif de l'annulation</span>
+        <select name="cancelReasonCode" [(ngModel)]="cancelReasonCode" (ngModelChange)="cancelError.set(null)" required>
+          <option value="" disabled>Choisir un motif...</option>
+          @for (reason of cancellationReasons; track reason.code) {
+            <option [value]="reason.code">{{ reason.label }}</option>
+          }
+        </select>
+      </label>
+      <label class="form-field">
+        <span>Précisions {{ cancelReasonCode === "other" ? "(obligatoires)" : "(facultatives)" }}</span>
+        <textarea name="cancelReason" rows="3" maxlength="1000" [(ngModel)]="cancelReason"
+                  placeholder="Ex. Aucun versement reçu après deux rappels."></textarea>
+      </label>
+      @if (cancelError()) {
+        <div class="error-banner">{{ cancelError() }}</div>
+      }
+      <div class="question-dialog__actions">
+        <button type="submit" class="btn-danger" [disabled]="saving()">{{ saving() ? "Annulation..." : "Annuler le contrat" }}</button>
+        <button type="button" class="btn-link" (click)="closeCancelDialog()">Retour</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog #questionDialog class="question-dialog" (close)="question.set(null)" aria-labelledby="question-title">
     @if (question(); as q) {

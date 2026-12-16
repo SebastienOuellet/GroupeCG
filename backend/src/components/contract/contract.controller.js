@@ -25,7 +25,7 @@ const getContractById = async (req, res, next) => {
 
 const createContract = async (req, res, next) => {
   try {
-    const contract = await contractService.createContract(req.body);
+    const contract = await contractService.createContract(req.body, { actor: req.user });
     res.status(201).json(contract);
   } catch (error) {
     next(error);
@@ -34,7 +34,7 @@ const createContract = async (req, res, next) => {
 
 const updateContract = async (req, res, next) => {
   try {
-    const contract = await contractService.updateContract(req.params.id, req.body);
+    const contract = await contractService.updateContract(req.params.id, req.body, { actor: req.user });
     res.status(200).json(contract);
   } catch (error) {
     next(error);
@@ -43,7 +43,7 @@ const updateContract = async (req, res, next) => {
 
 const cancelContract = async (req, res, next) => {
   try {
-    const contract = await contractService.cancelContract(req.params.id);
+    const contract = await contractService.cancelContract(req.params.id, { reasonCode: req.body?.reasonCode, reason: req.body?.reason }, { actor: req.user });
     res.status(200).json(contract);
   } catch (error) {
     next(error);
@@ -52,7 +52,7 @@ const cancelContract = async (req, res, next) => {
 
 const deleteContract = async (req, res, next) => {
   try {
-    res.status(200).json(await contractService.deleteContract(req.params.id));
+    res.status(200).json(await contractService.deleteContract(req.params.id, { actor: req.user }));
   } catch (error) {
     next(error);
   }
@@ -82,7 +82,7 @@ const getContractDocument = async (req, res, next) => {
 
 const sendContractToClient = async (req, res, next) => {
   try {
-    res.status(200).json(await contractService.sendContractToClient(req.params.id, { dueDate: req.body?.dueDate }));
+    res.status(200).json(await contractService.sendContractToClient(req.params.id, { dueDate: req.body?.dueDate }, { actor: req.user }));
   } catch (error) {
     next(error);
   }
@@ -90,7 +90,7 @@ const sendContractToClient = async (req, res, next) => {
 
 const payInstallment = async (req, res, next) => {
   try {
-    res.status(200).json(await contractService.payInstallment(Number(req.params.id), Number(req.params.installmentId)));
+    res.status(200).json(await contractService.payInstallment(Number(req.params.id), Number(req.params.installmentId), { actor: req.user }));
   } catch (error) {
     next(error);
   }
@@ -98,7 +98,7 @@ const payInstallment = async (req, res, next) => {
 
 const unpayInstallment = async (req, res, next) => {
   try {
-    res.status(200).json(await contractService.unpayInstallment(Number(req.params.id), Number(req.params.installmentId)));
+    res.status(200).json(await contractService.unpayInstallment(Number(req.params.id), Number(req.params.installmentId), { actor: req.user }));
   } catch (error) {
     next(error);
   }
@@ -106,7 +106,7 @@ const unpayInstallment = async (req, res, next) => {
 
 const rolloverSeason = async (req, res, next) => {
   try {
-    const result = await contractService.rolloverSeason({ fromSeasonYear: req.body.fromSeasonYear });
+    const result = await contractService.rolloverSeason({ fromSeasonYear: req.body.fromSeasonYear }, { actor: req.user });
     res.status(200).json(result);
   } catch (error) {
     next(error);

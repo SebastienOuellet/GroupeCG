@@ -164,3 +164,21 @@
     }
   }
 }
+
+.cancelled-row {
+  th,
+  td {
+    color: #c0392b;
+  }
+
+  &__date {
+    margin-left: 0.375rem;
+    color: #7a8591;
+    white-space: nowrap;
+  }
+}
+
+.question-dialog form {
+  display: grid;
+  gap: 0.75rem;
+}

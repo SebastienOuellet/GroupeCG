@@ -105,6 +105,11 @@ export interface Contract {
   RenewedFromContractId: number | null;
   RenewalNoticeSentAt: string | null;
   Notes: string | null;
+  /** Motif d'annulation (code CANCELLATION_REASONS) et précisions ; null si le contrat n'est pas annulé. */
+  CancellationReasonCode?: string | null;
+  CancellationReason?: string | null;
+  CancelledAt?: string | null;
+  CancelledByUserId?: number | null;
   Client?: Client;
   ServiceAddress?: ServiceAddress;
   Route?: RouteModel | null;

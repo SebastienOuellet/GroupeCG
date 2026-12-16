@@ -1,6 +1,15 @@
 import db from "../../../models/index.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../errors/Errors.js";
-import { CONTRACT_STATUS } from "./contract.constants.js";
+import {
+  CANCELLATION_REASON,
+  CANCELLATION_REASON_LABELS,
+  CANCELLATION_REASON_MAX_LENGTH,
+  CANCELLATION_REASONS,
+  CONTRACT_STATUS,
+  CONTRACT_STATUS_LABELS
+} from "./contract.constants.js";
+import { diffSnapshots, recordHistory } from "../history/history.service.js";
+import { HISTORY_ACTION } from "../history/history.constants.js";
 import { logger } from "../../config/logger.js";
 import { buildContractPdf } from "../../documents/contractPdf.js";
 import { buildContractEmail } from "../../documents/contractEmail.js";
@@ -70,6 +79,98 @@ const buildReference = async (seasonStartYear, clientNumber, transaction) => {
   return `${base}-${maxSuffix + 1}`;
 };
 
+/* ------------------------------------------------------------------ */
+/* Historique des modifications et motif d'annulation                  */
+/* ------------------------------------------------------------------ */
+
+const formatMoney = (value) => `${Number(value ?? 0).toFixed(2).replace(".", ",")} $`;
+const formatPercent = (value) => `${Number(value)} %`.replace(".", ",");
+
+const describeItems = (items) =>
+  items.map((item) => `${item.Description} (${Number(item.Quantity)} × ${formatMoney(item.UnitPrice)})`).join(" ; ");
+
+const describeInstallments = (installments) =>
+  installments.length === 0
+    ? "Paiement unique"
+    : installments.map((row) => `${row.DueDate} : ${formatPercent(row.Percent)}${row.PaidAt ? " (reçu)" : ""}`).join(" ; ");
+
+/** Champs suivis dans l'historique, dans l'ordre d'affichage. */
+const CONTRACT_HISTORY_LABELS = {
+  Status: "Statut",
+  Route: "Route",
+  StartDate: "Début",
+  EndDate: "Fin",
+  Notes: "Consignes",
+  Items: "Éléments",
+  Subtotal: "Sous-total avant taxes",
+  Installments: "Versements",
+  InvoiceAmount: "Montant à payer"
+};
+
+/** Instantané lisible du contrat (valeurs telles qu'affichées) pour comparer avant/après. */
+const contractSnapshot = async (contractId, transaction) => {
+  const contract = await Contract.findByPk(contractId, { include: [{ model: Route, as: "Route" }], transaction });
+  const items = await ContractItem.findAll({ where: { ContractId: contractId }, order: [["SortOrder", "ASC"], ["Id", "ASC"]], transaction });
+  const invoice = await invoiceService.getActiveInvoiceForContract(contractId, transaction);
+  return {
+    Status: CONTRACT_STATUS_LABELS[contract.Status] ?? contract.Status,
+    Route: contract.Route?.Name ?? (contract.RouteId ? `#${contract.RouteId}` : "Aucune"),
+    StartDate: contract.StartDate,
+    EndDate: contract.EndDate,
+    Notes: contract.Notes,
+    Items: describeItems(items),
+    Subtotal: formatMoney(contract.Price),
+    Installments: describeInstallments(await loadInstallments(contractId, transaction)),
+    InvoiceAmount: invoice ? `${formatMoney(invoice.Amount)} (N° ${invoice.InvoiceNumber})` : null
+  };
+};
+
+const actorName = (actor) => actor?.Name?.trim() || actor?.Email || null;
+
+/**
+ * Motif d'annulation obligatoire : un code de CANCELLATION_REASON, et des
+ * précisions (obligatoires pour « Autre »). Retourne aussi le texte affiché.
+ */
+const normalizeCancellation = ({ reasonCode, reason } = {}) => {
+  if (!CANCELLATION_REASONS.includes(reasonCode)) {
+    throw new BadRequestError("Indiquez le motif de l'annulation.");
+  }
+  const details = String(reason ?? "").trim();
+  if (reasonCode === CANCELLATION_REASON.OTHER && !details) {
+    throw new BadRequestError("Précisez le motif de l'annulation.");
+  }
+  if (details.length > CANCELLATION_REASON_MAX_LENGTH) {
+    throw new BadRequestError(`Le motif de l'annulation ne doit pas dépasser ${CANCELLATION_REASON_MAX_LENGTH} caractères.`);
+  }
+  const label = CANCELLATION_REASON_LABELS[reasonCode];
+  return { code: reasonCode, details: details || null, text: details ? `${label} : ${details}` : label };
+};
+
+const applyCancellation = (contract, cancellation, actor) => {
+  contract.Status = CONTRACT_STATUS.CANCELLED;
+  contract.CancellationReasonCode = cancellation.code;
+  contract.CancellationReason = cancellation.details;
+  contract.CancelledAt = new Date();
+  contract.CancelledByUserId = actor?.Id ?? null;
+};
+
+const clearCancellation = (contract) => {
+  contract.CancellationReasonCode = null;
+  contract.CancellationReason = null;
+  contract.CancelledAt = null;
+  contract.CancelledByUserId = null;
+};
+
+const invoiceSyncSentence = (action, invoiceNumber) => {
+  switch (action) {
+    case "cancelled": return ` Montant à payer N° ${invoiceNumber} annulé.`;
+    case "paid": return " Déjà payé : le paiement est conservé.";
+    case "created": return ` Montant à payer établi (N° ${invoiceNumber}).`;
+    case "replaced": return ` Montant remplacé par le N° ${invoiceNumber}.`;
+    default: return "";
+  }
+};
+
 const nextContractNumber = async (transaction) => {
   const max = await Contract.max("ContractNumber", { transaction });
   return (max || 0) + 1;
@@ -124,7 +225,7 @@ export const getContractById = async (id, transaction) => {
   return contract;
 };
 
-export const createContract = async (contractInfo) => {
+export const createContract = async (contractInfo, { actor = null } = {}) => {
   const { ClientId, ServiceAddressId, SeasonStartYear } = contractInfo;
   if (!ClientId || !ServiceAddressId || !SeasonStartYear) {
     throw new BadRequestError("ClientId, ServiceAddressId et SeasonStartYear sont requis.");
@@ -158,7 +259,14 @@ export const createContract = async (contractInfo) => {
     const contractNumber = await nextContractNumber(transaction);
 
     // RouteSequence : seulement via PUT /route/:id/sequence ; un nouveau contrat arrive « à placer »
-    const { Id, Items, Installments, RenewalNoticeSentAt, RouteSequence, ...fields } = contractInfo;
+    // Annulation : seulement via POST /contract/:id/cancel (motif obligatoire)
+    const {
+      Id, Items, Installments, RenewalNoticeSentAt, RouteSequence,
+      CancellationReasonCode, CancellationReason, CancelledAt, CancelledByUserId, ...fields
+    } = contractInfo;
+    if (fields.Status === CONTRACT_STATUS.CANCELLED) {
+      throw new BadRequestError("Un nouveau contrat ne peut pas être créé annulé.");
+    }
     const contract = await Contract.create(
       {
         ...fields,
@@ -172,9 +280,14 @@ export const createContract = async (contractInfo) => {
     await createInstallments(contract.Id, installments, transaction);
 
     // La facture (brouillon) naît avec le contrat : elle est prête à envoyer.
-    if (contract.Status !== CONTRACT_STATUS.CANCELLED) {
-      await invoiceService.createInvoiceFromContract(contract.Id, { transaction });
-    }
+    const invoice = await invoiceService.createInvoiceFromContract(contract.Id, { transaction });
+    await recordHistory({
+      contractId: contract.Id,
+      invoiceId: invoice.Id,
+      action: HISTORY_ACTION.CONTRACT_CREATED,
+      summary: `Contrat créé (${contract.Reference}, ${formatMoney(contract.Price)} avant taxes, ${formatMoney(invoice.Amount)} à payer).`,
+      actor
+    }, transaction);
 
     logger.info(`Nouveau contrat créé | ${contract.Reference} (#${contract.ContractNumber}) - client #${client.ClientNumber}`);
     return getContractById(contract.Id, transaction);
@@ -198,7 +311,7 @@ export const createContract = async (contractInfo) => {
  *
  * Retourne le contrat + `InvoiceSync` { action, invoiceNumber } pour informer l'interface.
  */
-export const updateContract = async (id, contractInfo) => {
+export const updateContract = async (id, contractInfo, { actor = null } = {}) => {
   const invoiceAction = contractInfo.invoiceAction ?? CONTRACT_INVOICE_ACTION.NONE;
   if (!CONTRACT_INVOICE_ACTIONS.includes(invoiceAction)) {
     throw new BadRequestError(`invoiceAction invalide : ${invoiceAction}.`);
@@ -211,10 +324,21 @@ export const updateContract = async (id, contractInfo) => {
     }
 
     // Référence, numéro et rattachements structurants sont immuables ; Price est dérivé des lignes
-    const { Id, Reference, ContractNumber, ClientId, SeasonStartYear, Price, Items, Installments, RouteSequence, invoiceAction: _action, ...updatable } = contractInfo;
+    const {
+      Id, Reference, ContractNumber, ClientId, SeasonStartYear, Price, Items, Installments, RouteSequence, invoiceAction: _action,
+      CancellationReasonCode, CancellationReason, CancelledAt, CancelledByUserId, ...updatable
+    } = contractInfo;
+    const before = await contractSnapshot(contract.Id, transaction);
     const previousStatus = contract.Status;
     const previousRouteId = contract.RouteId;
     Object.assign(contract, updatable);
+
+    // Passage à « annulé » : même règle que POST /:id/cancel, le motif est obligatoire
+    const cancelling = contract.Status === CONTRACT_STATUS.CANCELLED && previousStatus !== CONTRACT_STATUS.CANCELLED;
+    const reactivating = previousStatus === CONTRACT_STATUS.CANCELLED && contract.Status !== CONTRACT_STATUS.CANCELLED;
+    const cancellation = cancelling ? normalizeCancellation({ reasonCode: CancellationReasonCode, reason: CancellationReason }) : null;
+    if (cancelling) applyCancellation(contract, cancellation, actor);
+    if (reactivating) clearCancellation(contract);
     // Changement de route : la position n'a plus de sens, le contrat est « à placer » dans la nouvelle
     const routeKey = (value) => (value == null || value === "" ? null : Number(value));
     if (routeKey(contract.RouteId) !== routeKey(previousRouteId)) {
@@ -262,6 +386,28 @@ export const updateContract = async (id, contractInfo) => {
       await syncInvoiceWithInstallments(invoice, { today: invoiceService.today(), transaction });
     }
 
+    const changes = diffSnapshots(before, await contractSnapshot(contract.Id, transaction), CONTRACT_HISTORY_LABELS);
+    if (changes.length > 0 || cancelling || reactivating) {
+      const onlyInstallments = changes.every((change) => ["Installments", "InvoiceAmount"].includes(change.field)) && !cancelling && !reactivating;
+      const historyAction = cancelling ? HISTORY_ACTION.CONTRACT_CANCELLED
+        : reactivating ? HISTORY_ACTION.CONTRACT_REACTIVATED
+        : onlyInstallments ? HISTORY_ACTION.INSTALLMENTS_UPDATED
+        : HISTORY_ACTION.CONTRACT_UPDATED;
+      const summary = cancelling ? "Contrat annulé."
+        : reactivating ? "Contrat réactivé."
+        : onlyInstallments ? "Calendrier des versements modifié."
+        : `Contrat modifié : ${changes.map((change) => change.label.toLowerCase()).join(", ")}.`;
+      await recordHistory({
+        contractId: contract.Id,
+        invoiceId: invoice?.Id ?? null,
+        action: historyAction,
+        summary: summary + invoiceSyncSentence(action, invoice?.InvoiceNumber),
+        changes,
+        reason: cancellation?.text ?? null,
+        actor
+      }, transaction);
+    }
+
     const result = (await getContractById(contract.Id, transaction)).toJSON();
     result.InvoiceSync = { action, invoiceNumber: invoice?.InvoiceNumber ?? null };
     return result;
@@ -273,7 +419,7 @@ export const updateContract = async (id, contractInfo) => {
  * pas encore envoyé est considéré émis. Le dernier versement reçu rend le
  * paiement « payé » ; sinon l'échéance passe au versement suivant.
  */
-export const payInstallment = async (contractId, installmentId) => {
+export const payInstallment = async (contractId, installmentId, { actor = null } = {}) => {
   return sequelize.transaction(async (transaction) => {
     const { installment, invoice } = await loadInstallmentForPayment(contractId, installmentId, transaction);
     if (installment.PaidAt) {
@@ -292,24 +438,39 @@ export const payInstallment = async (contractId, installmentId) => {
 
     await invoiceService.markIssued(invoice, { transaction });
     await syncInvoiceWithInstallments(invoice, { today: invoiceService.today(), transaction });
+    await recordHistory({
+      contractId,
+      invoiceId: invoice.Id,
+      action: HISTORY_ACTION.INSTALLMENT_PAID,
+      summary: `Versement du ${installment.DueDate} reçu (${formatMoney(installment.PaidAmount)}).${invoice.Status === INVOICE_STATUS.PAID ? " Contrat entièrement payé." : ""}`,
+      actor
+    }, transaction);
     logger.info(`Versement reçu | contrat #${contractId} - ${installment.DueDate} - ${installment.PaidAmount}$ (${invoice.InvoiceNumber} : ${invoice.Status})`);
     return getContractById(contractId, transaction);
   });
 };
 
 /** Annule un versement marqué payé par erreur : le paiement redevient dû (envoyé ou en retard). */
-export const unpayInstallment = async (contractId, installmentId) => {
+export const unpayInstallment = async (contractId, installmentId, { actor = null } = {}) => {
   return sequelize.transaction(async (transaction) => {
     const { installment, invoice } = await loadInstallmentForPayment(contractId, installmentId, transaction);
     if (!installment.PaidAt) {
       throw new ConflictError(`Le versement du ${installment.DueDate} n'est pas payé.`);
     }
+    const previousAmount = installment.PaidAmount;
     installment.PaidAt = null;
     installment.PaidAmount = null;
     await installment.save({ transaction });
 
     if (invoice.Status === INVOICE_STATUS.PAID) invoice.Status = INVOICE_STATUS.SENT;
     await syncInvoiceWithInstallments(invoice, { today: invoiceService.today(), transaction });
+    await recordHistory({
+      contractId,
+      invoiceId: invoice.Id,
+      action: HISTORY_ACTION.INSTALLMENT_UNPAID,
+      summary: `Réception du versement du ${installment.DueDate} annulée (${formatMoney(previousAmount)} de nouveau à payer).`,
+      actor
+    }, transaction);
     logger.info(`Versement remis à payer | contrat #${contractId} - ${installment.DueDate} (${invoice.InvoiceNumber} : ${invoice.Status})`);
     return getContractById(contractId, transaction);
   });
@@ -348,9 +509,14 @@ export const getItemSuggestions = async () => {
  *    l'historique) ;
  *  - payé → laissé tel quel (remboursement éventuel à régler à la main).
  *
+ * Motif obligatoire (`reasonCode` parmi CANCELLATION_REASONS, `reason` :
+ * précisions, obligatoires pour « Autre ») : conservé sur le contrat et dans
+ * l'historique.
+ *
  * Retourne le contrat + `InvoiceSync` { action, invoiceNumber }.
  */
-export const cancelContract = async (id) => {
+export const cancelContract = async (id, { reasonCode, reason } = {}, { actor = null } = {}) => {
+  const cancellation = normalizeCancellation({ reasonCode, reason });
   return sequelize.transaction(async (transaction) => {
     const contract = await Contract.findByPk(id, { transaction });
     if (!contract) {
@@ -359,7 +525,8 @@ export const cancelContract = async (id) => {
     if (contract.Status === CONTRACT_STATUS.CANCELLED) {
       throw new ConflictError(`Le contrat ${contract.Reference} est déjà annulé.`);
     }
-    contract.Status = CONTRACT_STATUS.CANCELLED;
+    const previousStatus = contract.Status;
+    applyCancellation(contract, cancellation, actor);
     await contract.save({ transaction });
 
     const invoice = await invoiceService.getActiveInvoiceForContract(contract.Id, transaction);
@@ -370,7 +537,16 @@ export const cancelContract = async (id) => {
     } else if (invoice) {
       action = "paid";
     }
-    logger.info(`Contrat annulé | ${contract.Reference}${action === "cancelled" ? ` - facture ${invoice.InvoiceNumber} annulée` : ""}`);
+    await recordHistory({
+      contractId: contract.Id,
+      invoiceId: invoice?.Id ?? null,
+      action: HISTORY_ACTION.CONTRACT_CANCELLED,
+      summary: `Contrat annulé.${invoiceSyncSentence(action, invoice?.InvoiceNumber)}`,
+      changes: [{ field: "Status", label: "Statut", before: CONTRACT_STATUS_LABELS[previousStatus] ?? previousStatus, after: CONTRACT_STATUS_LABELS[CONTRACT_STATUS.CANCELLED] }],
+      reason: cancellation.text,
+      actor
+    }, transaction);
+    logger.info(`Contrat annulé | ${contract.Reference} - motif : ${cancellation.text}${action === "cancelled" ? ` - facture ${invoice.InvoiceNumber} annulée` : ""}${actorName(actor) ? ` - par ${actorName(actor)}` : ""}`);
 
     const result = (await getContractById(contract.Id, transaction)).toJSON();
     result.InvoiceSync = { action, invoiceNumber: invoice?.InvoiceNumber ?? null };
@@ -385,7 +561,7 @@ export const cancelContract = async (id) => {
  * de tournée. Dans ces cas, on annule le contrat.
  * Les brouillons de paiement jamais envoyés sont supprimés avec lui.
  */
-export const deleteContract = async (id) => {
+export const deleteContract = async (id, { actor = null } = {}) => {
   return sequelize.transaction(async (transaction) => {
     const contract = await Contract.findByPk(id, { transaction });
     if (!contract) {
@@ -412,6 +588,12 @@ export const deleteContract = async (id) => {
     await ContractItem.destroy({ where: { ContractId: contract.Id }, transaction });
     await ContractInstallment.destroy({ where: { ContractId: contract.Id }, transaction });
     await contract.destroy({ transaction });
+    // L'historique du contrat reste en base (rattachement remis à null) ; cette ligne garde la trace de la suppression
+    await recordHistory({
+      action: HISTORY_ACTION.CONTRACT_DELETED,
+      summary: `Contrat ${contract.Reference} (#${contract.ContractNumber}) supprimé définitivement.`,
+      actor
+    }, transaction);
 
     logger.info(`Contrat supprimé | ${contract.Reference} (#${contract.ContractNumber})${invoiceIds.length ? ` - ${invoiceIds.length} brouillon(s) de paiement supprimé(s)` : ""}`);
     return { deleted: true, reference: contract.Reference };
@@ -423,7 +605,7 @@ export const deleteContract = async (id) => {
  * contrat `draft` pour la saison suivante (même adresse, même route, prix
  * reporté), avec sa nouvelle référence et son nouveau numéro.
  */
-export const rolloverSeason = async ({ fromSeasonYear }) => {
+export const rolloverSeason = async ({ fromSeasonYear }, { actor = null } = {}) => {
   if (!fromSeasonYear) {
     throw new BadRequestError("fromSeasonYear est requis.");
   }
@@ -480,6 +662,12 @@ export const rolloverSeason = async ({ fromSeasonYear }) => {
         { transaction }
       );
       await createInstallments(newContract.Id, installments, transaction);
+      await recordHistory({
+        contractId: newContract.Id,
+        action: HISTORY_ACTION.CONTRACT_CREATED,
+        summary: `Contrat créé par le renouvellement de la saison ${sourceYear} (depuis ${source.Reference}).`,
+        actor
+      }, transaction);
       created.push(newContract);
     }
 
@@ -558,7 +746,7 @@ export const getContractDocument = async (id, { dueDate } = {}) => {
  * SMTP, ou avec CONTRACT_EMAIL_DRY_RUN=true, le courriel est seulement
  * journalisé (`dryRun: true` dans la réponse).
  */
-export const sendContractToClient = async (id, { dueDate } = {}) => {
+export const sendContractToClient = async (id, { dueDate } = {}, { actor = null } = {}) => {
   const { contract, invoice, installments } = await loadForDocument(id);
   const to = contract.Client?.Email?.trim();
   if (!to) {
@@ -579,12 +767,20 @@ export const sendContractToClient = async (id, { dueDate } = {}) => {
     attachments: [{ filename: documentFilename(contract, invoice), content: pdf, contentType: "application/pdf" }]
   });
 
-  if (invoice.Status === INVOICE_STATUS.DRAFT) {
+  const firstSend = invoice.Status === INVOICE_STATUS.DRAFT;
+  if (firstSend) {
     await invoiceService.sendInvoice(invoice.Id, { dueDate: dates.dueDate, sentToEmail: to });
   } else {
     invoice.SentToEmail = to;
     await invoice.save();
   }
+  await recordHistory({
+    contractId: contract.Id,
+    invoiceId: invoice.Id,
+    action: HISTORY_ACTION.CONTRACT_EMAILED,
+    summary: `Contrat ${firstSend ? "envoyé" : "renvoyé"} par courriel à ${to} (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}).${isContractEmailLive() ? "" : " Mode test : le courriel n'est pas réellement parti."}`,
+    actor
+  });
   logger.info(`Contrat envoyé par courriel | ${contract.Reference} → ${to}`);
 
   return {

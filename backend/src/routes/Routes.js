@@ -1,3 +1,4 @@
+import { historyController } from "../components/history/history.controller.js";
 import { healthController } from "../components/health/health.controller.js";
 import { userController } from "../components/user/user.controller.js";
 import { clientController } from "../components/client/client.controller.js";
@@ -31,6 +32,7 @@ export class Routes {
       ...consentController.routes.map(this.addAPIUrl("/consent")),
       ...contractController.routes.map(this.addAPIUrl("/contract")),
       ...healthController.routes.map(this.addAPIUrl("/health")),
+      ...historyController.routes.map(this.addAPIUrl("/history")),
       ...invoiceController.routes.map(this.addAPIUrl("/invoice")),
       ...notificationController.routes.map(this.addAPIUrl("/notification")),
       ...portalController.routes.map(this.addAPIUrl("/portal")),

@@ -66,6 +66,20 @@ export default (sequelize) => {
       },
       Notes: {
         type: DataTypes.TEXT
+      },
+      /** Motif d'annulation (CANCELLATION_REASON), obligatoire pour annuler ; remis à null si le contrat est réactivé (l'historique le garde). */
+      CancellationReasonCode: {
+        type: DataTypes.STRING
+      },
+      /** Précisions sur le motif (obligatoires pour « Autre »). */
+      CancellationReason: {
+        type: DataTypes.TEXT
+      },
+      CancelledAt: {
+        type: DataTypes.DATE
+      },
+      CancelledByUserId: {
+        type: DataTypes.INTEGER
       }
     },
     {

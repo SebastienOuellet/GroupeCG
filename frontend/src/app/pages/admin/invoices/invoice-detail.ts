@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from "@angular/core";
+import { Component, computed, inject, OnInit, signal, viewChild } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import { InvoiceService } from "../../../core/services/invoice.service";
@@ -10,10 +10,11 @@ import { ContractItemsEditor } from "../../../shared/contract-items-editor/contr
 import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 import { SettingService } from "../../../core/services/setting.service";
 import { TaxNumbers } from "../../../core/models/setting.model";
+import { ChangeHistory } from "../../../shared/change-history/change-history";
 
 @Component({
   selector: "app-invoice-detail",
-  imports: [FormsModule, RouterLink, ContractItemsEditor],
+  imports: [FormsModule, RouterLink, ContractItemsEditor, ChangeHistory],
   templateUrl: "./invoice-detail.html",
   styleUrl: "./invoice-detail.scss"
 })
@@ -23,6 +24,7 @@ export class InvoiceDetail implements OnInit {
   private readonly invoiceService = inject(InvoiceService);
   private readonly contractService = inject(ContractService);
   private readonly settingService = inject(SettingService);
+  private readonly history = viewChild(ChangeHistory);
 
   readonly invoice = signal<Invoice | null>(null);
   readonly items = signal<ContractItem[]>([]);
@@ -96,6 +98,7 @@ export class InvoiceDetail implements OnInit {
     try {
       await action();
       this.apply(await this.invoiceService.getInvoice(this.invoiceId));
+      void this.history()?.reload();
       this.info.set(message);
     } catch (e) {
       this.error.set((e as Error).message);

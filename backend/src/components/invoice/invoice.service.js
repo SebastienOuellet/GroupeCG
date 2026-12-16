@@ -6,6 +6,8 @@ import { computeTotals, normalizeLineItems } from "./invoice.money.js";
 import { getContractTerms } from "../setting/setting.service.js";
 
 import { markAllInstallmentsPaid, syncInvoiceWithInstallments } from "../contract/contractInstallment.service.js";
+import { diffSnapshots, recordHistory } from "../history/history.service.js";
+import { HISTORY_ACTION } from "../history/history.constants.js";
 
 const { Invoice, InvoiceLine, Contract, ContractItem, Client, sequelize, Sequelize } = db;
 const { Op } = Sequelize;
@@ -40,6 +42,33 @@ const buildInvoiceNumber = async (year, transaction) => {
 
   return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
 };
+
+/* Historique : seules les actions demandées par l'utilisateur (`audit: { actor }`) sont tracées ;
+   les appels internes (depuis le contrat) sont tracés par le service des contrats. */
+const formatMoney = (value) => `${Number(value ?? 0).toFixed(2).replace(".", ",")} $`;
+const invoiceLabel = (invoice) => (invoice.Type === INVOICE_TYPE.CONTRACT ? "Montant à payer" : "Facture");
+
+const INVOICE_HISTORY_LABELS = {
+  DueDate: "Échéance",
+  Lines: "Lignes",
+  Amount: "Montant",
+  Notes: "Notes internes"
+};
+
+const invoiceSnapshot = async (invoice, transaction) => {
+  const lines = await InvoiceLine.findAll({ where: { InvoiceId: invoice.Id }, order: [["SortOrder", "ASC"]], transaction });
+  return {
+    DueDate: invoice.DueDate,
+    Lines: lines.map((line) => `${line.Description} (${Number(line.Quantity)} × ${formatMoney(line.UnitPrice)})`).join(" ; "),
+    Amount: formatMoney(invoice.Amount),
+    Notes: invoice.Notes
+  };
+};
+
+const track = (audit, invoice, { action, summary, changes = null, reason = null }, transaction) =>
+  audit
+    ? recordHistory({ contractId: invoice.ContractId, invoiceId: invoice.Id, action, summary, changes, reason, actor: audit.actor ?? null }, transaction)
+    : null;
 
 const linesInclude = { model: InvoiceLine, as: "Lines", separate: true, order: [["SortOrder", "ASC"]] };
 
@@ -116,7 +145,7 @@ const applyContractItems = async (invoice, contractId, transaction) =>
  * Refuse s'il existe déjà une facture non annulée (une facture par contrat).
  * S'exécute dans la transaction de l'appelant si fournie.
  */
-export const createInvoiceFromContract = async (contractId, { transaction, replacesInvoiceId = null, notes = null } = {}) => {
+export const createInvoiceFromContract = async (contractId, { transaction, replacesInvoiceId = null, notes = null, audit = null } = {}) => {
   const run = async (t) => {
     const contract = await Contract.findByPk(contractId, { transaction: t });
     if (!contract) {
@@ -145,6 +174,7 @@ export const createInvoiceFromContract = async (contractId, { transaction, repla
     // Versements : l'échéance suit le premier versement non payé
     await syncInvoiceWithInstallments(invoice, { today: today(), transaction: t });
 
+    await track(audit, invoice, { action: HISTORY_ACTION.INVOICE_CREATED, summary: `Montant à payer établi (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}).` }, t);
     logger.info(`Facture créée | ${invoice.InvoiceNumber} - contrat ${contract.Reference} - ${invoice.Amount}$ TTC`);
     return invoice;
   };
@@ -156,7 +186,7 @@ export const createInvoiceFromContract = async (contractId, { transaction, repla
  * Facture de service : travaux ponctuels hors contrat (ex. déneigement de
  * toiture en mars). Lignes saisies à la main, brouillon modifiable jusqu'à l'envoi.
  */
-export const createServiceInvoice = async ({ clientId, items, notes, dueDate }) => {
+export const createServiceInvoice = async ({ clientId, items, notes, dueDate }, { audit = null } = {}) => {
   if (!clientId) {
     throw new BadRequestError("clientId est requis.");
   }
@@ -181,6 +211,7 @@ export const createServiceInvoice = async ({ clientId, items, notes, dueDate }) 
       { transaction }
     );
     await writeLines(invoice, lines, transaction);
+    await track(audit, invoice, { action: HISTORY_ACTION.INVOICE_CREATED, summary: `Facture créée (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}).` }, transaction);
     logger.info(`Facture de service créée | ${invoice.InvoiceNumber} - client #${client.ClientNumber} - ${invoice.Amount}$ TTC`);
     return invoice;
   });
@@ -223,7 +254,7 @@ const markCancelled = async (invoice, transaction) => {
  * Annule une facture envoyée et en génère une nouvelle (brouillon) à partir
  * des lignes actuelles du contrat. L'ancienne garde son numéro, statut annulé.
  */
-export const replaceInvoice = async (id, { transaction } = {}) => {
+export const replaceInvoice = async (id, { transaction, audit = null } = {}) => {
   const run = async (t) => {
     const invoice = await Invoice.findByPk(id, { transaction: t });
     if (!invoice) {
@@ -234,11 +265,16 @@ export const replaceInvoice = async (id, { transaction } = {}) => {
     }
     assertCancellable(invoice);
     await markCancelled(invoice, t);
-    return createInvoiceFromContract(invoice.ContractId, {
+    const replacement = await createInvoiceFromContract(invoice.ContractId, {
       transaction: t,
       replacesInvoiceId: invoice.Id,
       notes: `Remplace ${invoice.InvoiceNumber}`
     });
+    await track(audit, invoice, {
+      action: HISTORY_ACTION.INVOICE_REPLACED,
+      summary: `Montant N° ${invoice.InvoiceNumber} annulé et remplacé par le N° ${replacement.InvoiceNumber} (${formatMoney(replacement.Amount)}).`
+    }, t);
+    return replacement;
   };
 
   return transaction ? run(transaction) : sequelize.transaction(run);
@@ -250,8 +286,9 @@ export const replaceInvoice = async (id, { transaction } = {}) => {
  * modifient ici que pour une facture de SERVICE (celles d'un contrat suivent
  * le contrat). Les notes internes restent toujours modifiables.
  */
-export const updateInvoice = async (id, { dueDate, notes, items }) => {
+export const updateInvoice = async (id, { dueDate, notes, items }, { audit = null } = {}) => {
   const invoice = await getInvoiceById(id);
+  const before = audit ? await invoiceSnapshot(invoice) : null;
   const assertEditable = () => {
     if (!INVOICE_EDITABLE_STATUSES.includes(invoice.Status)) {
       throw new ConflictError(`La facture ${invoice.InvoiceNumber} est ${invoice.Status === INVOICE_STATUS.PAID ? "payée" : "annulée"} : elle ne peut plus être modifiée.`);
@@ -284,6 +321,16 @@ export const updateInvoice = async (id, { dueDate, notes, items }) => {
   if (notes !== undefined) invoice.Notes = notes || null;
 
   await invoice.save();
+  if (audit) {
+    const changes = diffSnapshots(before, await invoiceSnapshot(invoice), INVOICE_HISTORY_LABELS);
+    if (changes.length > 0) {
+      await track(audit, invoice, {
+        action: HISTORY_ACTION.INVOICE_UPDATED,
+        summary: `${invoiceLabel(invoice)} N° ${invoice.InvoiceNumber} modifié${invoice.Type === INVOICE_TYPE.CONTRACT ? "" : "e"} : ${changes.map((change) => change.label.toLowerCase()).join(", ")}.`,
+        changes
+      });
+    }
+  }
   if (items !== undefined && invoice.Status !== INVOICE_STATUS.DRAFT) {
     logger.info(`Facture envoyée modifiée | ${invoice.InvoiceNumber} - ${invoice.Amount}$ TTC`);
   }
@@ -310,7 +357,7 @@ const freezeTerms = async (invoice) => {
   }
 };
 
-export const sendInvoice = async (id, { dueDate, sentToEmail = null } = {}) => {
+export const sendInvoice = async (id, { dueDate, sentToEmail = null, audit = null } = {}) => {
   const invoice = await getInvoiceById(id);
   if (invoice.Status !== INVOICE_STATUS.DRAFT) {
     throw new ConflictError(`La facture ${invoice.InvoiceNumber} n'est pas un brouillon.`);
@@ -323,11 +370,15 @@ export const sendInvoice = async (id, { dueDate, sentToEmail = null } = {}) => {
   await invoice.save();
   // Avec versements, l'échéance est celle du prochain versement, pas celle demandée
   await syncInvoiceWithInstallments(invoice, { today: today() });
+  await track(audit, invoice, {
+    action: HISTORY_ACTION.INVOICE_MARKED_SENT,
+    summary: `${invoice.Type === INVOICE_TYPE.CONTRACT ? "Contrat marqué envoyé au client" : `Facture N° ${invoice.InvoiceNumber} marquée envoyée`} sans courriel (échéance ${invoice.DueDate}).`
+  });
   logger.info(`Facture marquée envoyée | ${invoice.InvoiceNumber}${sentToEmail ? ` | par courriel à ${sentToEmail}` : ""}`);
   return invoice;
 };
 
-export const markPaid = async (id) => {
+export const markPaid = async (id, { audit = null } = {}) => {
   const invoice = await getInvoiceById(id);
   if (invoice.Status === INVOICE_STATUS.PAID || invoice.Status === INVOICE_STATUS.CANCELLED) {
     throw new ConflictError(`La facture ${invoice.InvoiceNumber} est déjà ${invoice.Status === INVOICE_STATUS.PAID ? "payée" : "annulée"}.`);
@@ -343,16 +394,19 @@ export const markPaid = async (id) => {
     invoice.Status = INVOICE_STATUS.PAID;
     invoice.PaidAt = today();
     await invoice.save({ transaction });
+    await track(audit, invoice, { action: HISTORY_ACTION.INVOICE_PAID, summary: `${invoiceLabel(invoice)} N° ${invoice.InvoiceNumber} marqué${invoice.Type === INVOICE_TYPE.CONTRACT ? "" : "e"} payé${invoice.Type === INVOICE_TYPE.CONTRACT ? "" : "e"} (${formatMoney(invoice.Amount)}).` }, transaction);
   });
   logger.info(`Facture marquée payée | ${invoice.InvoiceNumber}`);
   return invoice;
 };
 
-export const cancelInvoice = async (id, { transaction } = {}) => {
+export const cancelInvoice = async (id, { transaction, audit = null } = {}) => {
   const invoice = await Invoice.findByPk(id, { transaction });
   if (!invoice) {
     throw new NotFoundError("Facture introuvable.");
   }
   assertCancellable(invoice);
-  return markCancelled(invoice, transaction);
+  await markCancelled(invoice, transaction);
+  await track(audit, invoice, { action: HISTORY_ACTION.INVOICE_CANCELLED, summary: `${invoiceLabel(invoice)} N° ${invoice.InvoiceNumber} annulé${invoice.Type === INVOICE_TYPE.CONTRACT ? "" : "e"} (${formatMoney(invoice.Amount)}).` }, transaction);
+  return invoice;
 };

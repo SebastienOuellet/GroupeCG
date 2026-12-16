@@ -11,6 +11,8 @@ import { ContractItemsEditor } from "../../../shared/contract-items-editor/contr
 import { PdfDialog } from "../../../shared/pdf-dialog/pdf-dialog";
 import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
 import { ContractInstallments } from "./contract-installments/contract-installments";
+import { ChangeHistory } from "../../../shared/change-history/change-history";
+import { CANCELLATION_REASONS, CancellationReasonCode, cancellationReasonLabel } from "../../../core/models/history.model";
 
 /**
  * Question posée quand les éléments changent et qu'un montant à payer existe déjà.
@@ -32,7 +34,7 @@ const toItemDraft = (item: ContractItem): ContractItem => ({
 
 @Component({
   selector: "app-contract-detail",
-  imports: [FormsModule, RouterLink, ContractItemsEditor, PdfDialog, ContractInstallments],
+  imports: [FormsModule, RouterLink, ContractItemsEditor, PdfDialog, ContractInstallments, ChangeHistory],
   templateUrl: "./contract-detail.html",
   styleUrl: "./contract-detail.scss"
 })
@@ -46,6 +48,16 @@ export class ContractDetail implements OnInit {
 
   private readonly questionDialog = viewChild<ElementRef<HTMLDialogElement>>("questionDialog");
   private readonly sendDialog = viewChild<PdfDialog>("sendDialog");
+  private readonly cancelDialog = viewChild<ElementRef<HTMLDialogElement>>("cancelDialog");
+  private readonly history = viewChild(ChangeHistory);
+
+  readonly cancellationReasons = CANCELLATION_REASONS;
+  readonly cancellationReasonLabel = cancellationReasonLabel;
+  /** Dialogue d'annulation : motif obligatoire, précisions obligatoires pour « Autre ». */
+  cancelReasonCode: CancellationReasonCode | "" = "";
+  cancelReason = "";
+  readonly cancelConsequence = signal("");
+  readonly cancelError = signal<string | null>(null);
 
   /** Aperçu du contrat PDF dans le dialogue d'envoi (null = en chargement). */
   readonly previewPdf = signal<Blob | null>(null);
@@ -123,6 +135,7 @@ export class ContractDetail implements OnInit {
     this.error.set(null);
     try {
       await this.reloadInvoices();
+      void this.history()?.reload();
       this.info.set(this.activeInvoice()?.Status === "paid" ? `${message} Le contrat est entièrement payé.` : message);
     } catch (e) {
       this.error.set((e as Error).message);
@@ -191,6 +204,7 @@ export class ContractDetail implements OnInit {
       });
       this.applyContract(updated);
       await this.reloadInvoices();
+      void this.history()?.reload();
       this.info.set(this.syncMessage(updated, paidInvoice));
     } catch (e) {
       this.error.set((e as Error).message);
@@ -261,6 +275,7 @@ export class ContractDetail implements OnInit {
     try {
       await run();
       await this.reloadInvoices();
+      void this.history()?.reload();
       this.info.set(message);
     } catch (e) {
       this.error.set((e as Error).message);
@@ -309,6 +324,7 @@ export class ContractDetail implements OnInit {
       const result = await this.contractService.sendToClient(this.contractId, this.dueDate || undefined);
       this.closeSendDialog();
       await this.reloadInvoices();
+      void this.history()?.reload();
       this.info.set(
         (before ? `${before} ` : "") +
         `Contrat envoyé par courriel à ${result.sentTo}.` +
@@ -343,32 +359,47 @@ export class ContractDetail implements OnInit {
     return this.invoiceAction(() => this.invoiceService.markPaid(invoice.Id), "Contrat payé.");
   }
 
-  /** Annuler : le contrat reste dans l'historique ; son montant non payé est annulé. */
-  async cancelContract(): Promise<void> {
+  /** Annuler : le contrat reste dans l'historique ; son montant non payé est annulé. Le motif est obligatoire. */
+  cancelContract(): void {
     const contract = this.contract();
     if (!contract) return;
     const invoice = this.activeInvoice();
-    const consequence =
+    this.cancelConsequence.set(
       !invoice ? ""
-      : invoice.Status === "paid" ? ` Il est déjà payé (${formatMoney(invoice.Amount)}) : le paiement reste, un remboursement se règle à part.`
-      : invoice.Status === "draft" ? " Le montant à payer (pas encore envoyé) sera annulé."
-      : ` Le montant envoyé au client (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}) sera annulé et conservé dans l'historique.`;
-    const confirmed = await this.confirmDialog.ask({
-      title: "Annuler le contrat",
-      message: `Annuler le contrat ${contract.Reference} ? Il sera retiré de sa route, des tournées et des avis aux résidents.${consequence}`,
-      confirmLabel: "Annuler le contrat",
-      cancelLabel: "Retour",
-      danger: true
-    });
-    if (!confirmed) return;
+      : invoice.Status === "paid" ? `Il est déjà payé (${formatMoney(invoice.Amount)}) : le paiement reste, un remboursement se règle à part.`
+      : invoice.Status === "draft" ? "Le montant à payer (pas encore envoyé) sera annulé."
+      : `Le montant envoyé au client (N° ${invoice.InvoiceNumber}, ${formatMoney(invoice.Amount)}) sera annulé et conservé dans l'historique.`
+    );
+    this.cancelReasonCode = "";
+    this.cancelReason = "";
+    this.cancelError.set(null);
+    this.cancelDialog()?.nativeElement.showModal();
+  }
 
+  closeCancelDialog(): void {
+    this.cancelDialog()?.nativeElement.close();
+  }
+
+  async confirmCancel(): Promise<void> {
+    const code = this.cancelReasonCode;
+    if (!code) {
+      this.cancelError.set("Choisissez le motif de l'annulation.");
+      return;
+    }
+    if (code === "other" && !this.cancelReason.trim()) {
+      this.cancelError.set("Précisez le motif de l'annulation.");
+      return;
+    }
     this.saving.set(true);
+    this.cancelError.set(null);
     this.error.set(null);
     this.info.set(null);
     try {
-      const updated = await this.contractService.cancelContract(this.contractId);
+      const updated = await this.contractService.cancelContract(this.contractId, code, this.cancelReason.trim());
+      this.closeCancelDialog();
       this.applyContract(updated);
       await this.reloadInvoices();
+      void this.history()?.reload();
       const sync = updated.InvoiceSync;
       this.info.set(
         sync?.action === "cancelled" ? `Contrat annulé. Le montant à payer (N° ${sync.invoiceNumber}) a été annulé.`
@@ -376,7 +407,7 @@ export class ContractDetail implements OnInit {
         : "Contrat annulé."
       );
     } catch (e) {
-      this.error.set((e as Error).message);
+      this.cancelError.set((e as Error).message);
     } finally {
       this.saving.set(false);
     }
@@ -405,6 +436,11 @@ export class ContractDetail implements OnInit {
       this.error.set((e as Error).message);
       this.saving.set(false);
     }
+  }
+
+  /** Date d'annulation lisible (heure du Québec). */
+  formatCancelledAt(value: string | null | undefined): string {
+    return value ? new Intl.DateTimeFormat("fr-CA", { dateStyle: "long", timeZone: "America/Toronto" }).format(new Date(value)) : "";
   }
 
   isIssued(invoice: Invoice): boolean {

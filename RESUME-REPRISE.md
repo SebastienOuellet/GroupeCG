@@ -1,6 +1,6 @@
 # GroupeCG — résumé de reprise
 
-> Dernière mise à jour : 2026-12-16 (modification des contrats et factures déjà envoyés). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
+> Dernière mise à jour : 2026-12-16 (historique des modifications et motif d'annulation des contrats). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
 
 ## Repo
 https://github.com/SebastienOuellet/GroupeCG (branche `main`)
@@ -89,6 +89,12 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - Fiche contrat : modifier les éléments d'un contrat envoyé → « Mettre à jour le montant » corrige le paiement en cours (même N°, date d'envoi et conditions figées conservées ; versements reçus figés, l'écart va aux versements restants). Après tout enregistrement qui change quelque chose (formulaire ou calendrier des versements), l'app demande « Renvoyer le contrat au client ? » (ConfirmDialogService) → renvoi par courriel du PDF à jour. Sans courriel au dossier : message pour remettre le PDF.
 - Fiche facture de service envoyée : lignes et échéance modifiables (même N°) ; l'échéance recalcule « en retard » / « envoyée ». Pas d'envoi par courriel des factures de service (n'existe pas encore).
 - Backend : `INVOICE_EDITABLE_STATUSES`, `invoiceService.refreshFromContract` (remplace `refreshDraftFromContract`). `invoiceAction: "replace"` reste dans l'API mais l'interface ne le propose plus. Aucune migration.
+
+### Historique des modifications et motif d'annulation (16 décembre)
+- Table `ChangeHistories` (append-only, composant `history/`) : chaque action sur un contrat ou une facture ajoute une ligne avec l'auteur (`UserId` + nom figé ; « Système » pour les scripts), la date, un résumé, les champs modifiés avant/après (`Changes` JSONB) et le motif éventuel. Tracé : création (y compris roulement de saison), modification (statut, route, dates, consignes, éléments, sous-total, versements, montant à payer), annulation, réactivation, suppression, envoi/renvoi par courriel, marqué envoyé, versement reçu / réception annulée, paiement, factures de service (création, modification, annulation). Les lignes survivent à la suppression d'un contrat (FK remises à null).
+- `GET /api/history?contractId=` ou `?invoiceId=` (admin). Carte « Historique des modifications » sur la fiche contrat et la fiche facture (`shared/change-history`).
+- Annulation d'un contrat : motif obligatoire (`CANCELLATION_REASON` : non-paiement, demande du client, déménagement/vente, insatisfaction, erreur de saisie, autre ; précisions obligatoires pour « Autre »). Colonnes `Contracts.CancellationReasonCode`, `CancellationReason`, `CancelledAt`, `CancelledByUserId`, affichées dans le résumé de la fiche. Même règle pour un passage à « annulé » par `PUT /contract/:id` ; l'option « Annulé » n'est plus dans le formulaire (bouton « Annuler le contrat »). Réactiver efface le motif du contrat (il reste dans l'historique).
+- ⚠️ Migration `20261216110001-change-history-and-cancellation-reason` à exécuter sur la DB DigitalOcean (`npm run migrate`). Les contrats annulés avant n'ont pas de motif (« Motif non indiqué »), et l'historique commence à la mise en service de cette version.
 
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 
