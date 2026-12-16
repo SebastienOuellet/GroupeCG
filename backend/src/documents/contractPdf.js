@@ -145,6 +145,12 @@ export const buildContractPdf = ({ contract, invoice, installments = [], dueDate
       .text(`Entente intervenue${city ? ` à ${city}` : ""}, le ${formatDate(issueDate)}.`, left, doc.y, { width });
     doc.y += 12;
 
+    // Consignes : elles vont au début de la page suivante (elles coupaient le contrat en bas de
+    // la page 1). Place réservée ici pour un renvoi, écrit une fois leur page connue.
+    const notes = contract.Notes?.trim();
+    const notesRefY = notes ? doc.y : null;
+    if (notes) doc.y += 30;
+
     /* --- Client | Contrat --- */
     const colWidth = (width - 20) / 2;
     const blockTop = doc.y;
@@ -242,16 +248,40 @@ export const buildContractPdf = ({ contract, invoice, installments = [], dueDate
       doc.y = payY + 60;
     }
 
-    /* --- Consignes --- */
     const section = (title) => {
+      // Un titre ne reste jamais seul en bas de page : il part avec le début de sa section.
+      if (doc.y + 60 > doc.page.height - doc.page.margins.bottom) doc.addPage();
       doc.x = left;
       doc.font(FONT.semibold).fontSize(10).fillColor(COLOR_PRIMARY).text(title, left, doc.y, { width });
       doc.moveDown(0.3);
     };
-    if (contract.Notes?.trim()) {
-      section("Consignes de déneigement");
-      doc.font(FONT.regular).fontSize(10).fillColor(COLOR_TEXT).text(contract.Notes.trim(), left, doc.y, { width });
-      doc.moveDown(1);
+
+    /* --- Consignes : en haut de la page suivante, encadrées --- */
+    if (notes) {
+      doc.addPage();
+      const notesPage = doc.bufferedPageRange().count;
+      const boxY = doc.y;
+      doc.font(FONT.regular).fontSize(10);
+      const boxHeight = doc.heightOfString(notes, { width: width - 32 }) + 44;
+      doc.rect(left, boxY, width, boxHeight).fill(COLOR_FILL);
+      doc.rect(left, boxY, 4, boxHeight).fill(COLOR_PRIMARY);
+      doc.font(FONT.semibold).fontSize(10).fillColor(COLOR_PRIMARY).text("Consignes de déneigement", left + 18, boxY + 12, { width: width - 32 });
+      doc.moveDown(0.3);
+      doc.font(FONT.regular).fontSize(10).fillColor(COLOR_TEXT).text(notes, left + 18, doc.y, { width: width - 32 });
+      doc.x = left;
+      doc.y = boxY + boxHeight + 18;
+
+      // Renvoi en haut de la page 1
+      doc.switchToPage(0);
+      doc.rect(left, notesRefY, width, 22).fill(COLOR_FILL);
+      doc.rect(left, notesRefY, 4, 22).fill(COLOR_PRIMARY);
+      doc.font(FONT.semibold).fontSize(9).fillColor(COLOR_PRIMARY)
+        .text("Consignes de déneigement : ", left + 14, notesRefY + 6, { continued: true, lineBreak: false })
+        .font(FONT.regular).fillColor(COLOR_TEXT)
+        .text(`voir à la page ${notesPage}.`, { lineBreak: false });
+      doc.switchToPage(notesPage - 1);
+      doc.x = left;
+      doc.y = boxY + boxHeight + 18;
     }
 
     /* --- Conditions (contrat papier 2025-2026, voir contractTerms.js) --- */
