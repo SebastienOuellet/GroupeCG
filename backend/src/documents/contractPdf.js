@@ -59,13 +59,14 @@ const addressLine = (address) =>
  * @param {object} params.contract  Contrat avec Client, ServiceAddress
  * @param {object} params.invoice   Paiement du contrat (Invoice type contract) avec Lines
  * @param {string} params.dueDate   Date limite de paiement affichée (YYYY-MM-DD)
+ * @param {{ DueDate: string, Amount: string, PaidAt?: string }[]} [params.installments] Versements (2 et plus : imprimés à la place de la date limite)
  * @param {string} params.issueDate Date du document (YYYY-MM-DD)
  * @param {object} [params.terms]   Valeurs des conditions (Paramètres › Contrat)
  * @param {string} [params.watermark] Texte en filigrane sur chaque page (ex. « EXEMPLE »)
  * @param {{ tpsNumber?: string, tvqNumber?: string }} [params.taxNumbers] Paramètres › Taxes ; défaut : la .env
  * @returns {Promise<Buffer>}
  */
-export const buildContractPdf = ({ contract, invoice, dueDate, issueDate, terms: termValues, watermark, taxNumbers }) =>
+export const buildContractPdf = ({ contract, invoice, installments = [], dueDate, issueDate, terms: termValues, watermark, taxNumbers }) =>
   new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "LETTER",
@@ -207,9 +208,23 @@ export const buildContractPdf = ({ contract, invoice, dueDate, issueDate, terms:
     doc.font("Helvetica-Bold").fontSize(11).fillColor("#ffffff")
       .text("Montant à payer", right - 240, payY + 10, { width: 140, align: "left" })
       .text(formatMoney(invoice.Amount), right - 100, payY + 10, { width: 92, align: "right" });
-    doc.font("Helvetica").fontSize(9).fillColor(COLOR_TEXT)
-      .text(`Payable au plus tard le ${formatDate(dueDate)}`, right - 250, payY + 36, { width: 250, align: "right" });
-    doc.y = payY + 60;
+    if (installments.length > 1) {
+      let lineY = payY + 36;
+      doc.font("Helvetica-Bold").fontSize(9).fillColor(COLOR_TEXT)
+        .text(`Payable en ${installments.length} versements`, right - 250, lineY, { width: 250, align: "right" });
+      lineY += 13;
+      for (const row of installments) {
+        const received = row.PaidAt ? ` (reçu le ${formatDate(row.PaidAt)})` : "";
+        doc.font("Helvetica").fontSize(9).fillColor(COLOR_TEXT)
+          .text(`${formatMoney(row.Amount)} au plus tard le ${formatDate(row.DueDate)}${received}`, right - 300, lineY, { width: 300, align: "right" });
+        lineY += 12;
+      }
+      doc.y = lineY + 12;
+    } else {
+      doc.font("Helvetica").fontSize(9).fillColor(COLOR_TEXT)
+        .text(`Payable au plus tard le ${formatDate(installments[0]?.DueDate ?? dueDate)}`, right - 250, payY + 36, { width: 250, align: "right" });
+      doc.y = payY + 60;
+    }
 
     /* --- Consignes --- */
     const section = (title) => {
@@ -226,7 +241,13 @@ export const buildContractPdf = ({ contract, invoice, dueDate, issueDate, terms:
     /* --- Conditions (contrat papier 2025-2026, voir contractTerms.js) --- */
     const company = configService.get("COMPANY_LEGAL_NAME");
     const representative = configService.get("COMPANY_REPRESENTATIVE");
-    const terms = buildContractTerms({ company, amount: formatMoney(invoice.Amount), dueDate: formatDate(dueDate), terms: termValues });
+    const terms = buildContractTerms({
+      company,
+      amount: formatMoney(invoice.Amount),
+      dueDate: formatDate(installments[0]?.DueDate ?? dueDate),
+      installments: installments.map((row) => ({ amount: formatMoney(row.Amount), dueDate: formatDate(row.DueDate) })),
+      terms: termValues
+    });
     const bottomLimit = () => doc.page.height - doc.page.margins.bottom;
     const ensureSpace = (height) => {
       if (doc.y + height > bottomLimit()) doc.addPage();

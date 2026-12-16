@@ -15,7 +15,14 @@ const escapeHtml = (value) =>
  * Courriel qui accompagne le contrat PDF. Message transactionnel (contrat en
  * cours avec le client) : pas de lien de désabonnement au sens de la LCAP.
  */
-export const buildContractEmail = ({ contract, invoice, dueDate }) => {
+export const buildContractEmail = ({ contract, invoice, installments = [], dueDate }) => {
+  // 2 versements et plus : une ligne par versement (montant et date)
+  const schedule = installments.length > 1
+    ? installments.map((row) => ({
+      label: `Versement du ${formatDate(row.DueDate)}`,
+      value: `${formatMoney(row.Amount)}${row.PaidAt ? ` (reçu le ${formatDate(row.PaidAt)})` : ""}`
+    }))
+    : [{ label: "Payable au plus tard le", value: formatDate(installments[0]?.DueDate ?? dueDate) }];
   const company = configService.get("COMPANY_NAME");
   const firstName = contract.Client?.FirstName || "";
   const season = `${contract.SeasonStartYear}-${contract.SeasonStartYear + 1}`;
@@ -29,7 +36,7 @@ export const buildContractEmail = ({ contract, invoice, dueDate }) => {
     `Vous trouverez ci-joint votre contrat de déneigement pour la saison ${season} (référence ${contract.Reference}).`,
     "",
     `Montant à payer : ${formatMoney(invoice.Amount)} (taxes incluses)`,
-    `Payable au plus tard le : ${formatDate(dueDate)}`,
+    ...schedule.map((row) => `${row.label} : ${row.value}`),
     "",
     "Merci de votre confiance.",
     company,
@@ -44,7 +51,7 @@ export const buildContractEmail = ({ contract, invoice, dueDate }) => {
     <p>Vous trouverez ci-joint votre contrat de déneigement pour la saison ${season} (référence <strong>${escapeHtml(contract.Reference)}</strong>).</p>
     <table style="margin: 16px 0; font-size: 15px;">
       <tr><td style="padding: 4px 16px 4px 0; color: #7a8591;">Montant à payer</td><td><strong>${formatMoney(invoice.Amount)}</strong> (taxes incluses)</td></tr>
-      <tr><td style="padding: 4px 16px 4px 0; color: #7a8591;">Payable au plus tard le</td><td><strong>${formatDate(dueDate)}</strong></td></tr>
+${schedule.map((row) => `      <tr><td style="padding: 4px 16px 4px 0; color: #7a8591;">${escapeHtml(row.label)}</td><td><strong>${escapeHtml(row.value)}</strong></td></tr>`).join("\n")}
     </table>
     <p>Merci de votre confiance.</p>
     <p style="color: #7a8591; font-size: 13px;">${escapeHtml(company)}${contact ? `<br />${escapeHtml(contact)}` : ""}</p>

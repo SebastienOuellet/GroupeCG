@@ -82,6 +82,7 @@ export default (sequelize) => {
     Contract.belongsTo(db.Contract, { foreignKey: "RenewedFromContractId", as: "RenewedFrom" });
     Contract.hasMany(db.Invoice, { foreignKey: "ContractId", as: "Invoices" });
     Contract.hasMany(db.ContractItem, { foreignKey: "ContractId", as: "Items" });
+    Contract.hasMany(db.ContractInstallment, { foreignKey: "ContractId", as: "Installments" });
   };
 
   return Contract;

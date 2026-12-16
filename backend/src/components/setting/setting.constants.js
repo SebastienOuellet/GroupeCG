@@ -8,7 +8,9 @@ export const SETTING_KEYS = {
   /** Suivi des tracteurs : conservation des positions, traînée sur la carte (voir DEFAULT_TRACKING_SETTINGS). */
   TRACKING: "tracking",
   /** Numéros de taxes de l'entreprise imprimés sur les contrats et factures : { tpsNumber, tvqNumber }. */
-  TAX_NUMBERS: "tax_numbers"
+  TAX_NUMBERS: "tax_numbers",
+  /** Calendrier de versements copié sur chaque nouveau contrat : [{ month, day, percent }] ; vide = paiement unique. */
+  PAYMENT_SCHEDULE: "payment_schedule"
 };
 
 /**

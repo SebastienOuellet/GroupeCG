@@ -39,19 +39,26 @@ export const CONTRACT_TERMS_RULES = {
 /** 50 → « 50 », 12.5 → « 12,50 » */
 const amount = (value) => (Number.isInteger(Number(value)) ? String(Number(value)) : Number(value).toFixed(2).replace(".", ","));
 
+/** [« 230,00 $ au plus tard le 15 octobre 2026 », …] → « … , … et … » */
+const joinFrench = (parts) => (parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} et ${parts.at(-1)}`);
+
 /**
  * @param {object} params
  * @param {string} params.company      Raison sociale (ex. « Entreprises Christian Giroux »)
  * @param {string} params.amount       Montant total formaté (« 460,00 $ »)
  * @param {string} params.dueDate      Date limite de paiement formatée
+ * @param {{ amount: string, dueDate: string }[]} [params.installments] Versements formatés (2 et plus : paiement en versements)
  * @param {object} params.terms        Valeurs saisonnières (voir DEFAULT_CONTRACT_TERMS)
  * @returns {{ forClient: string[], forProvider: string[], clauses: string[], abrasiveOption: string }}
  */
-export const buildContractTerms = ({ company, amount: total, dueDate, terms = DEFAULT_CONTRACT_TERMS }) => {
+export const buildContractTerms = ({ company, amount: total, dueDate, installments = [], terms = DEFAULT_CONTRACT_TERMS }) => {
   const t = terms;
+  const payment = installments.length > 1
+    ? `payables en ${installments.length} versements : ${joinFrench(installments.map((row) => `${row.amount} au plus tard le ${row.dueDate}`))}`
+    : `payables au plus tard le ${dueDate}`;
   return {
     forClient: [
-      `Le CLIENT déboursera les frais de ${total} (taxes incluses) pour le contrat de déneigement, payables au plus tard le ${dueDate}.`
+      `Le CLIENT déboursera les frais de ${total} (taxes incluses) pour le contrat de déneigement, ${payment}.`
     ],
     forProvider: [
       `Le RESPONSABLE déblaiera l'entrée du CLIENT lors des tempêtes de neige (min. ${t.minSnowfallCm} cm) et fera l'entretien normal dans de telles circonstances.`,

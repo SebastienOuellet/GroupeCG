@@ -97,6 +97,22 @@ const updateTaxNumbers = async (req, res, next) => {
   }
 };
 
+const getPaymentSchedule = async (req, res, next) => {
+  try {
+    res.status(200).json(await settingService.getPaymentSchedule());
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updatePaymentSchedule = async (req, res, next) => {
+  try {
+    res.status(200).json(await settingService.updatePaymentSchedule(req.body, req.user?.Id ?? null));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const settingController = {
   routes: [
     { method: "GET", url: "/contract-terms", middleware: [adminOnly, getContractTerms], authRequired: true },
@@ -109,6 +125,8 @@ export const settingController = {
     { method: "GET", url: "/tracking", middleware: [adminOnly, getTrackingSettings], authRequired: true },
     { method: "PUT", url: "/tracking", middleware: [adminOnly, updateTrackingSettings], authRequired: true },
     { method: "GET", url: "/tax-numbers", middleware: [adminOnly, getTaxNumbers], authRequired: true },
-    { method: "PUT", url: "/tax-numbers", middleware: [adminOnly, updateTaxNumbers], authRequired: true }
+    { method: "PUT", url: "/tax-numbers", middleware: [adminOnly, updateTaxNumbers], authRequired: true },
+    { method: "GET", url: "/payment-schedule", middleware: [adminOnly, getPaymentSchedule], authRequired: true },
+    { method: "PUT", url: "/payment-schedule", middleware: [adminOnly, updatePaymentSchedule], authRequired: true }
   ]
 };

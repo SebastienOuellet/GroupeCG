@@ -71,3 +71,17 @@ export interface TaxNumbersResponse {
   /** null = jamais enregistrés (valeurs de la configuration du serveur). */
   updatedAt: string | null;
 }
+
+/** Versement du calendrier par défaut (Paramètres › Versements) : jour de l'année et part en %. */
+export interface PaymentScheduleRow {
+  month: number;
+  day: number;
+  percent: number;
+}
+
+export interface PaymentScheduleResponse {
+  /** En ordre de saison ; vide = paiement unique. */
+  values: PaymentScheduleRow[];
+  defaults: PaymentScheduleRow[];
+  updatedAt: string | null;
+}

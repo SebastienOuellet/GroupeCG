@@ -88,6 +88,22 @@ const sendContractToClient = async (req, res, next) => {
   }
 };
 
+const payInstallment = async (req, res, next) => {
+  try {
+    res.status(200).json(await contractService.payInstallment(Number(req.params.id), Number(req.params.installmentId)));
+  } catch (error) {
+    next(error);
+  }
+};
+
+const unpayInstallment = async (req, res, next) => {
+  try {
+    res.status(200).json(await contractService.unpayInstallment(Number(req.params.id), Number(req.params.installmentId)));
+  } catch (error) {
+    next(error);
+  }
+};
+
 const rolloverSeason = async (req, res, next) => {
   try {
     const result = await contractService.rolloverSeason({ fromSeasonYear: req.body.fromSeasonYear });
@@ -107,6 +123,8 @@ export const contractController = {
     { method: "GET", url: "/:id/document", middleware: [adminOnly, getContractDocument], authRequired: true },
     { method: "POST", url: "/:id/send", middleware: [adminOnly, sendContractToClient], authRequired: true },
     { method: "PUT", url: "/:id", middleware: [adminOnly, updateContract], authRequired: true },
+    { method: "POST", url: "/:id/installments/:installmentId/paid", middleware: [adminOnly, payInstallment], authRequired: true },
+    { method: "DELETE", url: "/:id/installments/:installmentId/paid", middleware: [adminOnly, unpayInstallment], authRequired: true },
     { method: "POST", url: "/:id/cancel", middleware: [adminOnly, cancelContract], authRequired: true },
     { method: "DELETE", url: "/:id", middleware: [adminOnly, deleteContract], authRequired: true }
   ]

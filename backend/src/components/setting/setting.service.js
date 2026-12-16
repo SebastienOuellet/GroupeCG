@@ -9,6 +9,8 @@ import { computeTotals } from "../invoice/invoice.money.js";
 import { keepLocationDateIfUnchanged, normalizeNamedLocation } from "../../shared/location.js";
 import { DEFAULT_ROUTE_OPTIMIZATION_SETTINGS, ROUTE_OPTIMIZATION_LIMITS } from "../route/route.constants.js";
 import { DEFAULT_TRACKING_SETTINGS, TRACKING_BOOLEAN_SETTINGS, TRACKING_LIMITS } from "../tracking/tracking.constants.js";
+import { DEFAULT_PAYMENT_SCHEDULE } from "../contract/contract.constants.js";
+import { installmentsFromSchedule, attachAmounts, normalizePaymentSchedule } from "../contract/contractInstallment.service.js";
 
 const { Setting } = db;
 const configService = new ConfigService();
@@ -111,9 +113,13 @@ export const buildContractTermsPreview = async (input) => {
     Amount: totals.total
   };
 
+  const { values: schedule } = await getPaymentSchedule();
+  const installments = attachAmounts(installmentsFromSchedule(schedule, year), invoice.Amount);
+
   return buildContractPdf({
     contract,
     invoice,
+    installments,
     terms,
     taxNumbers: (await getTaxNumbers()).values,
     issueDate: toDateOnly(now),
@@ -292,4 +298,32 @@ export const updateTaxNumbers = async (input, userId = null) => {
   await row.save();
   logger.info(`Numéros de taxes modifiés | par utilisateur #${userId ?? "?"} | ${JSON.stringify(values)}`);
   return getTaxNumbers();
+};
+
+/* ------------------------------------------------------------------ */
+/* Calendrier de versements par défaut                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Calendrier copié sur chaque nouveau contrat (modifiable ensuite par contrat).
+ * `values` : [{ month, day, percent }] en ordre de saison ; vide = paiement unique.
+ */
+export const getPaymentSchedule = async () => {
+  const row = await Setting.findOne({ where: { Key: SETTING_KEYS.PAYMENT_SCHEDULE } });
+  const values = Array.isArray(row?.Value) ? row.Value : DEFAULT_PAYMENT_SCHEDULE;
+  return { values, defaults: DEFAULT_PAYMENT_SCHEDULE, updatedAt: row?.updatedAt ?? null };
+};
+
+export const updatePaymentSchedule = async (input, userId = null) => {
+  const values = normalizePaymentSchedule(input?.installments ?? input);
+  const [row] = await Setting.findOrCreate({
+    where: { Key: SETTING_KEYS.PAYMENT_SCHEDULE },
+    defaults: { Value: values, UpdatedByUserId: userId }
+  });
+  row.Value = values;
+  row.UpdatedByUserId = userId;
+  row.changed("Value", true);
+  await row.save();
+  logger.info(`Calendrier de versements modifié | par utilisateur #${userId ?? "?"} | ${JSON.stringify(values)}`);
+  return getPaymentSchedule();
 };

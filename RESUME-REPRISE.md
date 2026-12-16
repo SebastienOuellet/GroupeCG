@@ -1,6 +1,6 @@
 # GroupeCG — résumé de reprise
 
-> Dernière mise à jour : 2026-10-17 (trust proxy pour la prod, URLs de prod choisies). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
+> Dernière mise à jour : 2026-12-16 (versements sur les contrats). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
 
 ## Repo
 https://github.com/SebastienOuellet/GroupeCG (branche `main`)
@@ -75,6 +75,14 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - Paramètres › Taxes : numéros de TPS et de TVQ saisis dans l'app (clé `Settings.tax_numbers`, format vérifié et normalisé `123456789 RT0001` / `1234567890 TQ0001`), imprimés dans l'en-tête du contrat PDF et affichés sur la fiche facture. Tant que rien n'est enregistré, les valeurs `COMPANY_TPS_NUMBER` / `COMPANY_TVQ_NUMBER` de la .env servent de défaut.
 - Liste des contrats : colonne « Facture » avec icône (Envoyée, Payée, En retard, Brouillon, Aucune) ; survol = numéro et dates.
 - `backend/scripts/send-contract-invoices.js` : crée au besoin puis marque « envoyées » les factures de tous les contrats actifs, sans courriel. Aperçu par défaut, `--confirm` pour appliquer, `--season=2026`, `--due=AAAA-MM-JJ` (défaut 30 jours). Relançable sans doublon.
+
+### Versements (16 décembre)
+- Paiement en plusieurs versements : table `ContractInstallments` (date, part en %, `PaidAt`/`PaidAmount` figés à la réception). Le contrat garde **un seul** paiement (Invoice) ; son échéance suit le prochain versement non payé, donc « en retard » (cron), la liste des contrats et la page Factures marchent sans changement. Dernier versement reçu → paiement « payé ».
+- Paramètres › Versements : calendrier par défaut (mois, jour, %), clé `Settings.payment_schedule` ; défaut du code : 50 % le 15 octobre, 50 % le 15 janvier. Liste vide = paiement unique. Copié sur chaque nouveau contrat et au roulement de saison ; les dates déjà passées à la création sont regroupées à la date du jour.
+- Fiche contrat › Paiement › Versements : modifier dates et parts (un versement reçu ne se modifie plus), « Marquer reçu » / « Annuler la réception ». « Marquer payé » reçoit tous les versements restants. Montant d'un versement = sa part du total, l'écart (montant corrigé après un versement) est réparti sur les versements restants.
+- PDF et courriel du contrat : un versement par ligne (montant et date) ; la clause A.1 liste les versements.
+- Contrats existants : aucun versement (paiement unique) tant qu'on n'en ajoute pas sur la fiche.
+- ⚠️ Migration `20261216100001-contract-installments` à exécuter sur la DB DigitalOcean (`npm run migrate`).
 
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 

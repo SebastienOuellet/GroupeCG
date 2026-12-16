@@ -68,6 +68,16 @@ export class ContractService {
     return this.api.post<ContractSendResult>(`contract/${id}/send`, { dueDate });
   }
 
+  /** Versement reçu : son montant est figé ; le dernier rend le contrat payé. */
+  payInstallment(contractId: number, installmentId: number): Promise<Contract> {
+    return this.api.post<Contract>(`contract/${contractId}/installments/${installmentId}/paid`, {});
+  }
+
+  /** Annule un versement marqué payé par erreur. */
+  unpayInstallment(contractId: number, installmentId: number): Promise<Contract> {
+    return this.api.delete<Contract>(`contract/${contractId}/installments/${installmentId}/paid`);
+  }
+
   rolloverSeason(fromSeasonYear: number): Promise<RolloverResult> {
     return this.api.post<RolloverResult>("contract/rollover", { fromSeasonYear });
   }

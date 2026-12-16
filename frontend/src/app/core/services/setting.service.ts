@@ -3,6 +3,8 @@ import { ApiService } from "../api.service";
 import {
   ContractTerms,
   ContractTermsResponse,
+  PaymentScheduleResponse,
+  PaymentScheduleRow,
   RouteDepotResponse,
   RouteOptimizationSettings,
   RouteOptimizationSettingsResponse,
@@ -62,5 +64,14 @@ export class SettingService {
 
   updateTaxNumbers(numbers: TaxNumbers): Promise<TaxNumbersResponse> {
     return this.api.put<TaxNumbersResponse>("setting/tax-numbers", numbers);
+  }
+
+  /** Calendrier de versements copié sur chaque nouveau contrat. */
+  getPaymentSchedule(): Promise<PaymentScheduleResponse> {
+    return this.api.get<PaymentScheduleResponse>("setting/payment-schedule");
+  }
+
+  updatePaymentSchedule(installments: PaymentScheduleRow[]): Promise<PaymentScheduleResponse> {
+    return this.api.put<PaymentScheduleResponse>("setting/payment-schedule", { installments });
   }
 }

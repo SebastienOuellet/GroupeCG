@@ -204,7 +204,7 @@ export class ContractsList implements OnInit {
       this.error.set("Choisissez un client.");
       return;
     }
-    const { Price, ...fields } = this.form;
+    const { Price, Installments, ...fields } = this.form;
     this.saving.set(true);
     this.error.set(null);
     try {

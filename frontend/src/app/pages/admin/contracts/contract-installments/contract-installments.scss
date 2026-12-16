@@ -1,0 +1,56 @@
+.installments {
+  margin: 1rem 0 1.25rem;
+
+  &__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  &__table {
+    margin-bottom: 0.5rem;
+    font-size: 0.9375rem;
+  }
+
+  &__action {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  &__percent {
+    width: 6.5rem;
+    text-align: right;
+  }
+
+  &__total--bad {
+    color: #b42318;
+  }
+
+  &__warning {
+    margin: 0 0 0.5rem;
+    color: #b42318;
+    font-size: 0.875rem;
+  }
+
+  &__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__spacer {
+    flex: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .installments__action {
+    text-align: left;
+  }
+
+  .installments__percent {
+    width: 100%;
+  }
+}

@@ -5,12 +5,22 @@ import { logger } from "../../config/logger.js";
 import { buildContractPdf } from "../../documents/contractPdf.js";
 import { buildContractEmail } from "../../documents/contractEmail.js";
 import { getContractEmailProvider, isContractEmailLive } from "../../notifications/providerFactory.js";
-import { getContractTerms, getTaxNumbers } from "../setting/setting.service.js";
+import { getContractTerms, getPaymentSchedule, getTaxNumbers } from "../setting/setting.service.js";
+import {
+  attachAmounts,
+  computeInstallmentAmounts,
+  createInstallments,
+  installmentsFromSchedule,
+  loadInstallments,
+  normalizeContractInstallments,
+  replaceInstallments,
+  syncInvoiceWithInstallments
+} from "./contractInstallment.service.js";
 import * as invoiceService from "../invoice/invoice.service.js";
 import { CONTRACT_INVOICE_ACTION, CONTRACT_INVOICE_ACTIONS, INVOICE_ISSUED_STATUSES, INVOICE_STATUS, INVOICE_TYPE } from "../invoice/invoice.constants.js";
 import { computeTotals, normalizeLineItems } from "../invoice/invoice.money.js";
 
-const { Contract, ContractItem, Client, ServiceAddress, Route, Invoice, InvoiceLine, RouteRunStop, sequelize, Sequelize } = db;
+const { Contract, ContractItem, ContractInstallment, Client, ServiceAddress, Route, Invoice, InvoiceLine, RouteRunStop, sequelize, Sequelize } = db;
 const { Op } = Sequelize;
 
 const DEFAULT_ITEM_DESCRIPTION = "Déneigement saisonnier";
@@ -97,11 +107,20 @@ export const getContracts = async ({ seasonYear, status, routeId, clientId } = {
   });
 };
 
+/** Total taxes incluses sur lequel se calculent les versements : le paiement en cours, sinon les éléments du contrat. */
+const installmentBaseAmount = async (contract, transaction) => {
+  const invoice = await invoiceService.getActiveInvoiceForContract(contract.Id, transaction);
+  return invoice ? invoice.Amount : computeTotals([{ Description: "-", Quantity: 1, UnitPrice: contract.Price }]).total;
+};
+
 export const getContractById = async (id, transaction) => {
   const contract = await Contract.findByPk(id, { include: [...defaultInclude, itemsInclude], transaction });
   if (!contract) {
     throw new NotFoundError("Contrat introuvable.");
   }
+  // Versements avec leur montant calculé (Amount) : payés = montant reçu, sinon part du reste à payer
+  const installments = attachAmounts(await loadInstallments(contract.Id, transaction), await installmentBaseAmount(contract, transaction));
+  contract.setDataValue("Installments", installments);
   return contract;
 };
 
@@ -111,6 +130,10 @@ export const createContract = async (contractInfo) => {
     throw new BadRequestError("ClientId, ServiceAddressId et SeasonStartYear sont requis.");
   }
   const items = normalizeItems(contractInfo.Items, contractInfo.Price);
+  // Versements : ceux reçus, sinon le calendrier par défaut (Paramètres › Versements) pour la saison
+  const installments = contractInfo.Installments !== undefined
+    ? normalizeContractInstallments(contractInfo.Installments)
+    : installmentsFromSchedule((await getPaymentSchedule()).values, SeasonStartYear, { notBefore: invoiceService.today() });
 
   return sequelize.transaction(async (transaction) => {
     const client = await Client.findByPk(ClientId, { transaction });
@@ -135,7 +158,7 @@ export const createContract = async (contractInfo) => {
     const contractNumber = await nextContractNumber(transaction);
 
     // RouteSequence : seulement via PUT /route/:id/sequence ; un nouveau contrat arrive « à placer »
-    const { Id, Items, RenewalNoticeSentAt, RouteSequence, ...fields } = contractInfo;
+    const { Id, Items, Installments, RenewalNoticeSentAt, RouteSequence, ...fields } = contractInfo;
     const contract = await Contract.create(
       {
         ...fields,
@@ -146,6 +169,7 @@ export const createContract = async (contractInfo) => {
       { transaction }
     );
     await ContractItem.bulkCreate(items.map((item) => ({ ...item, ContractId: contract.Id })), { transaction });
+    await createInstallments(contract.Id, installments, transaction);
 
     // La facture (brouillon) naît avec le contrat : elle est prête à envoyer.
     if (contract.Status !== CONTRACT_STATUS.CANCELLED) {
@@ -184,7 +208,7 @@ export const updateContract = async (id, contractInfo) => {
     }
 
     // Référence, numéro et rattachements structurants sont immuables ; Price est dérivé des lignes
-    const { Id, Reference, ContractNumber, ClientId, SeasonStartYear, Price, Items, RouteSequence, invoiceAction: _action, ...updatable } = contractInfo;
+    const { Id, Reference, ContractNumber, ClientId, SeasonStartYear, Price, Items, Installments, RouteSequence, invoiceAction: _action, ...updatable } = contractInfo;
     const previousStatus = contract.Status;
     const previousRouteId = contract.RouteId;
     Object.assign(contract, updatable);
@@ -202,6 +226,9 @@ export const updateContract = async (id, contractInfo) => {
       if (itemsChanged) await replaceItems(contract, items, transaction);
     }
     await contract.save({ transaction });
+    if (Installments !== undefined) {
+      await replaceInstallments(contract.Id, Installments, transaction);
+    }
 
     let invoice = await invoiceService.getActiveInvoiceForContract(contract.Id, transaction);
     let action = "unchanged";
@@ -227,10 +254,74 @@ export const updateContract = async (id, contractInfo) => {
       }
     }
 
+    // Échéance (et statut) du paiement selon le calendrier, qui a pu changer
+    if (Installments !== undefined && invoice) {
+      await syncInvoiceWithInstallments(invoice, { today: invoiceService.today(), transaction });
+    }
+
     const result = (await getContractById(contract.Id, transaction)).toJSON();
     result.InvoiceSync = { action, invoiceNumber: invoice?.InvoiceNumber ?? null };
     return result;
   });
+};
+
+/**
+ * Versement reçu : montant figé (sa part de ce qui reste à payer). Un contrat
+ * pas encore envoyé est considéré émis. Le dernier versement reçu rend le
+ * paiement « payé » ; sinon l'échéance passe au versement suivant.
+ */
+export const payInstallment = async (contractId, installmentId) => {
+  return sequelize.transaction(async (transaction) => {
+    const { installment, invoice } = await loadInstallmentForPayment(contractId, installmentId, transaction);
+    if (installment.PaidAt) {
+      throw new ConflictError(`Le versement du ${installment.DueDate} est déjà payé.`);
+    }
+    if (invoice.Status === INVOICE_STATUS.PAID) {
+      throw new ConflictError("Ce contrat est déjà payé.");
+    }
+    const installments = await loadInstallments(contractId, transaction);
+    const amounts = computeInstallmentAmounts(installments, invoice.Amount);
+    const index = installments.findIndex((row) => row.Id === installment.Id);
+
+    installment.PaidAt = invoiceService.today();
+    installment.PaidAmount = amounts[index];
+    await installment.save({ transaction });
+
+    await invoiceService.markIssued(invoice, { transaction });
+    await syncInvoiceWithInstallments(invoice, { today: invoiceService.today(), transaction });
+    logger.info(`Versement reçu | contrat #${contractId} - ${installment.DueDate} - ${installment.PaidAmount}$ (${invoice.InvoiceNumber} : ${invoice.Status})`);
+    return getContractById(contractId, transaction);
+  });
+};
+
+/** Annule un versement marqué payé par erreur : le paiement redevient dû (envoyé ou en retard). */
+export const unpayInstallment = async (contractId, installmentId) => {
+  return sequelize.transaction(async (transaction) => {
+    const { installment, invoice } = await loadInstallmentForPayment(contractId, installmentId, transaction);
+    if (!installment.PaidAt) {
+      throw new ConflictError(`Le versement du ${installment.DueDate} n'est pas payé.`);
+    }
+    installment.PaidAt = null;
+    installment.PaidAmount = null;
+    await installment.save({ transaction });
+
+    if (invoice.Status === INVOICE_STATUS.PAID) invoice.Status = INVOICE_STATUS.SENT;
+    await syncInvoiceWithInstallments(invoice, { today: invoiceService.today(), transaction });
+    logger.info(`Versement remis à payer | contrat #${contractId} - ${installment.DueDate} (${invoice.InvoiceNumber} : ${invoice.Status})`);
+    return getContractById(contractId, transaction);
+  });
+};
+
+const loadInstallmentForPayment = async (contractId, installmentId, transaction) => {
+  const installment = await ContractInstallment.findOne({ where: { Id: installmentId, ContractId: contractId }, transaction });
+  if (!installment) {
+    throw new NotFoundError("Versement introuvable.");
+  }
+  const invoice = await invoiceService.getActiveInvoiceForContract(contractId, transaction);
+  if (!invoice) {
+    throw new BadRequestError("Aucun montant à payer n'est établi pour ce contrat.");
+  }
+  return { installment, invoice };
 };
 
 /** Descriptions déjà utilisées, les plus fréquentes d'abord (autocomplétion des lignes). */
@@ -316,6 +407,7 @@ export const deleteContract = async (id) => {
       await Invoice.destroy({ where: { Id: invoiceIds }, transaction });
     }
     await ContractItem.destroy({ where: { ContractId: contract.Id }, transaction });
+    await ContractInstallment.destroy({ where: { ContractId: contract.Id }, transaction });
     await contract.destroy({ transaction });
 
     logger.info(`Contrat supprimé | ${contract.Reference} (#${contract.ContractNumber})${invoiceIds.length ? ` - ${invoiceIds.length} brouillon(s) de paiement supprimé(s)` : ""}`);
@@ -334,6 +426,9 @@ export const rolloverSeason = async ({ fromSeasonYear }) => {
   }
   const sourceYear = Number(fromSeasonYear);
   const targetYear = sourceYear + 1;
+
+  // Nouvelle saison : calendrier par défaut actuel (une entente particulière se refait sur la fiche)
+  const installments = installmentsFromSchedule((await getPaymentSchedule()).values, targetYear, { notBefore: invoiceService.today() });
 
   return sequelize.transaction(async (transaction) => {
     const activeContracts = await Contract.findAll({
@@ -381,6 +476,7 @@ export const rolloverSeason = async ({ fromSeasonYear }) => {
         source.Items.map(({ Description, Quantity, UnitPrice, SortOrder }) => ({ ContractId: newContract.Id, Description, Quantity, UnitPrice, SortOrder })),
         { transaction }
       );
+      await createInstallments(newContract.Id, installments, transaction);
       created.push(newContract);
     }
 
@@ -390,7 +486,9 @@ export const rolloverSeason = async ({ fromSeasonYear }) => {
 };
 
 const shiftDateOneYear = (dateOnly) => {
-  const [year, month, day] = String(dateOnly).split("-").map(Number);
+  const [year, month, rawDay] = String(dateOnly).split("-").map(Number);
+  // 29 février → 28 février l'année suivante
+  const day = month === 2 && rawDay === 29 ? 28 : rawDay;
   return `${year + 1}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 };
 
@@ -417,21 +515,24 @@ const loadForDocument = async (id) => {
   const invoice = await Invoice.findByPk(active.Id, {
     include: [{ model: InvoiceLine, as: "Lines", separate: true, order: [["SortOrder", "ASC"]] }]
   });
-  return { contract, invoice };
+  const installments = attachAmounts(await loadInstallments(contract.Id), invoice.Amount);
+  return { contract, invoice, installments };
 };
 
 /**
  * Tant que le paiement est un brouillon, l'aperçu montre l'échéance qui sera
  * appliquée à l'envoi ; une fois envoyé, il montre les dates figées.
  */
-const documentDates = (invoice, requestedDueDate) => {
+const documentDates = (invoice, requestedDueDate, installments = []) => {
   if (requestedDueDate && !DATE_ONLY.test(requestedDueDate)) {
     throw new BadRequestError("dueDate doit être au format AAAA-MM-JJ.");
   }
   const isDraft = invoice.Status === INVOICE_STATUS.DRAFT;
+  // Versements : l'échéance est celle du prochain versement, la date demandée ne s'applique pas
+  const nextInstallment = installments.find((row) => !row.PaidAt);
   return {
     issueDate: invoice.IssuedAt || invoiceService.today(),
-    dueDate: isDraft ? invoiceService.resolveDueDate(invoice, requestedDueDate) : invoice.DueDate
+    dueDate: nextInstallment?.DueDate ?? (isDraft ? invoiceService.resolveDueDate(invoice, requestedDueDate) : invoice.DueDate)
   };
 };
 
@@ -441,8 +542,8 @@ const termsFor = async (invoice) => invoice.TermsSnapshot ?? (await getContractT
 const documentFilename = (contract, invoice) => `Contrat-${contract.Reference}-${invoice.InvoiceNumber}.pdf`;
 
 export const getContractDocument = async (id, { dueDate } = {}) => {
-  const { contract, invoice } = await loadForDocument(id);
-  const buffer = await buildContractPdf({ contract, invoice, ...documentDates(invoice, dueDate), terms: await termsFor(invoice), taxNumbers: (await getTaxNumbers()).values });
+  const { contract, invoice, installments } = await loadForDocument(id);
+  const buffer = await buildContractPdf({ contract, invoice, installments, ...documentDates(invoice, dueDate, installments), terms: await termsFor(invoice), taxNumbers: (await getTaxNumbers()).values });
   return { buffer, filename: documentFilename(contract, invoice) };
 };
 
@@ -455,7 +556,7 @@ export const getContractDocument = async (id, { dueDate } = {}) => {
  * journalisé (`dryRun: true` dans la réponse).
  */
 export const sendContractToClient = async (id, { dueDate } = {}) => {
-  const { contract, invoice } = await loadForDocument(id);
+  const { contract, invoice, installments } = await loadForDocument(id);
   const to = contract.Client?.Email?.trim();
   if (!to) {
     throw new BadRequestError("Ce client n'a pas d'adresse courriel. Ajoutez-la sur sa fiche, ou téléchargez le contrat et marquez-le envoyé.");
@@ -464,9 +565,9 @@ export const sendContractToClient = async (id, { dueDate } = {}) => {
     throw new ConflictError("Ce contrat est déjà payé.");
   }
 
-  const dates = documentDates(invoice, dueDate);
-  const pdf = await buildContractPdf({ contract, invoice, ...dates, terms: await termsFor(invoice), taxNumbers: (await getTaxNumbers()).values });
-  const email = buildContractEmail({ contract, invoice, dueDate: dates.dueDate });
+  const dates = documentDates(invoice, dueDate, installments);
+  const pdf = await buildContractPdf({ contract, invoice, installments, ...dates, terms: await termsFor(invoice), taxNumbers: (await getTaxNumbers()).values });
+  const email = buildContractEmail({ contract, invoice, installments, dueDate: dates.dueDate });
 
   // Courriel d'abord : si l'envoi échoue, le contrat reste « à envoyer ».
   await getContractEmailProvider().send({

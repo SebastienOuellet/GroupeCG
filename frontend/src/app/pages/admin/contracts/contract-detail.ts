@@ -10,6 +10,7 @@ import { computeTotals, formatMoney, withoutBlankItems } from "../../../core/mod
 import { ContractItemsEditor } from "../../../shared/contract-items-editor/contract-items-editor";
 import { PdfDialog } from "../../../shared/pdf-dialog/pdf-dialog";
 import { ConfirmDialogService } from "../../../core/services/confirm-dialog.service";
+import { ContractInstallments } from "./contract-installments/contract-installments";
 
 /**
  * Question posée quand les éléments changent et qu'un montant à payer existe déjà.
@@ -30,7 +31,7 @@ const toItemDraft = (item: ContractItem): ContractItem => ({
 
 @Component({
   selector: "app-contract-detail",
-  imports: [FormsModule, RouterLink, ContractItemsEditor, PdfDialog],
+  imports: [FormsModule, RouterLink, ContractItemsEditor, PdfDialog, ContractInstallments],
   templateUrl: "./contract-detail.html",
   styleUrl: "./contract-detail.scss"
 })
@@ -83,6 +84,8 @@ export class ContractDetail implements OnInit {
     return !!invoice && !!contract && invoice.Status !== "paid" && Number(invoice.Subtotal) !== Number(contract.Price);
   });
   readonly formatMoney = formatMoney;
+  /** Avec versements, l'échéance du paiement suit le prochain versement : pas de date à choisir à l'envoi. */
+  readonly hasInstallments = computed(() => (this.contract()?.Installments?.length ?? 0) > 0);
 
   form: Partial<Contract> = {};
   dueDate = "";
@@ -111,6 +114,23 @@ export class ContractDetail implements OnInit {
     this.contract.set(contract);
     this.form = { ...contract };
     this.items.set((contract.Items ?? []).map(toItemDraft));
+  }
+
+  /** Versements modifiés ou reçus : seuls les versements et le paiement changent, le formulaire en cours est gardé. */
+  async onInstallmentsChanged({ contract, message }: { contract: Contract; message: string }): Promise<void> {
+    this.contract.update((current) => (current ? { ...current, Installments: contract.Installments } : contract));
+    this.error.set(null);
+    try {
+      await this.reloadInvoices();
+      this.info.set(this.activeInvoice()?.Status === "paid" ? `${message} Le contrat est entièrement payé.` : message);
+    } catch (e) {
+      this.error.set((e as Error).message);
+    }
+  }
+
+  onInstallmentsFailed(message: string): void {
+    this.info.set(null);
+    this.error.set(message);
   }
 
   private itemsChanged(): boolean {

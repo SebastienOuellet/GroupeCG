@@ -109,14 +109,37 @@ export interface Contract {
   ServiceAddress?: ServiceAddress;
   Route?: RouteModel | null;
   Items?: ContractItem[];
+  /** Versements (fiche contrat) ; liste vide = paiement unique. */
+  Installments?: ContractInstallment[];
   /** Paiements non annulés (liste des contrats seulement). */
   Invoices?: { Id: number; Status: InvoiceStatus; Amount: string; InvoiceNumber: string; IssuedAt: string | null; PaidAt: string | null }[];
   /** Présent dans la réponse d'une modification. */
   InvoiceSync?: InvoiceSync;
 }
 
-export type ContractUpdate = Partial<Omit<Contract, "Items">> & {
+/**
+ * Versement : une part (%) du montant à payer, due à une date.
+ * Amount = montant reçu si payé, sinon sa part de ce qui reste à payer (calculé par le serveur).
+ */
+export interface ContractInstallment {
+  Id: number;
+  DueDate: string;
+  Percent: string;
+  PaidAt: string | null;
+  PaidAmount: string | null;
+  Amount: string;
+}
+
+/** Versement envoyé au serveur : Id pour un versement existant (obligatoire pour un versement payé). */
+export interface ContractInstallmentDraft {
+  Id?: number | null;
+  DueDate: string;
+  Percent: number;
+}
+
+export type ContractUpdate = Partial<Omit<Contract, "Items" | "Installments">> & {
   Items?: ContractItem[];
+  Installments?: ContractInstallmentDraft[];
   invoiceAction?: ContractInvoiceAction;
 };
 

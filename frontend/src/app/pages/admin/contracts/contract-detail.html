@@ -121,8 +121,8 @@
           @if (inv.IssuedAt) {
             <div><dt>Envoyé au client le</dt><dd>{{ inv.IssuedAt }}{{ inv.SentToEmail ? " (courriel : " + inv.SentToEmail + ")" : "" }}</dd></div>
           }
-          @if (inv.DueDate) {
-            <div><dt>Payable au plus tard le</dt><dd>{{ inv.DueDate }}</dd></div>
+          @if (inv.DueDate && inv.Status !== "paid") {
+            <div><dt>{{ hasInstallments() ? "Prochain versement le" : "Payable au plus tard le" }}</dt><dd>{{ inv.DueDate }}</dd></div>
           }
           @if (inv.PaidAt) {
             <div><dt>Payé le</dt><dd>{{ inv.PaidAt }}</dd></div>
@@ -130,13 +130,20 @@
           <div class="payment__ref"><dt>N° de référence</dt><dd>{{ inv.InvoiceNumber }}</dd></div>
         </dl>
 
+        @if (!isFree()) {
+          <app-contract-installments [contract]="c" [invoice]="inv" [disabled]="saving()"
+                                     (changed)="onInstallmentsChanged($event)" (failed)="onInstallmentsFailed($event)" />
+        }
+
         @if (inv.Status === "draft") {
           <p class="form-hint">Le montant suit les éléments du contrat jusqu'à ce que le contrat soit envoyé au client.</p>
           <div class="payment__actions">
-            <label class="form-field payment__due">
-              <span>Payable au plus tard le (défaut : 30 jours)</span>
-              <input type="date" name="dueDate" [(ngModel)]="dueDate" />
-            </label>
+            @if (!hasInstallments()) {
+              <label class="form-field payment__due">
+                <span>Payable au plus tard le (défaut : 30 jours)</span>
+                <input type="date" name="dueDate" [(ngModel)]="dueDate" />
+              </label>
+            }
             <button type="button" class="btn-primary" (click)="openSendDialog()" [disabled]="saving()">Envoyer le contrat au client</button>
             <button type="button" class="btn-outline" (click)="download(inv)" [disabled]="saving()">Télécharger (PDF)</button>
             <button type="button" class="btn-outline" (click)="markSent(inv)" [disabled]="saving()">Marquer comme envoyé</button>
@@ -153,9 +160,15 @@
       </div>
     } @else if (c.Status === "active") {
       <p class="empty-state">Aucun montant à payer établi.</p>
+      <app-contract-installments [contract]="c" [disabled]="saving()"
+                                 (changed)="onInstallmentsChanged($event)" (failed)="onInstallmentsFailed($event)" />
       <button type="button" class="btn-outline" (click)="generateInvoice()" [disabled]="saving()">Établir le montant à payer</button>
     } @else {
       <p class="empty-state">Le montant à payer sera établi à l'activation du contrat.</p>
+      @if (c.Status !== "cancelled") {
+        <app-contract-installments [contract]="c" [disabled]="saving()"
+                                   (changed)="onInstallmentsChanged($event)" (failed)="onInstallmentsFailed($event)" />
+      }
     }
 
     @if (cancelledInvoices().length > 0) {

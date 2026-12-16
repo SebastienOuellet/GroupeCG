@@ -5,6 +5,8 @@ import { DEFAULT_PAYMENT_TERMS_DAYS, INVOICE_STATUS, INVOICE_TYPE } from "./invo
 import { computeTotals, normalizeLineItems } from "./invoice.money.js";
 import { getContractTerms } from "../setting/setting.service.js";
 
+import { markAllInstallmentsPaid, syncInvoiceWithInstallments } from "../contract/contractInstallment.service.js";
+
 const { Invoice, InvoiceLine, Contract, ContractItem, Client, sequelize, Sequelize } = db;
 const { Op } = Sequelize;
 
@@ -140,6 +142,8 @@ export const createInvoiceFromContract = async (contractId, { transaction, repla
       { transaction: t }
     );
     await applyContractItems(invoice, contractId, t);
+    // Versements : l'échéance suit le premier versement non payé
+    await syncInvoiceWithInstallments(invoice, { today: today(), transaction: t });
 
     logger.info(`Facture créée | ${invoice.InvoiceNumber} - contrat ${contract.Reference} - ${invoice.Amount}$ TTC`);
     return invoice;
@@ -266,6 +270,16 @@ export const updateInvoice = async (id, { dueDate, notes, items }) => {
 };
 
 /** Échéance appliquée à l'envoi : celle demandée, sinon celle du brouillon, sinon délai par défaut. */
+/** Paiement émis au client (première sortie, sans courriel) : date d'émission et conditions figées. */
+export const markIssued = async (invoice, { transaction } = {}) => {
+  if (invoice.Status !== INVOICE_STATUS.DRAFT) return invoice;
+  invoice.Status = INVOICE_STATUS.SENT;
+  invoice.IssuedAt = today();
+  await freezeTerms(invoice);
+  await invoice.save({ transaction });
+  return invoice;
+};
+
 export const resolveDueDate = (invoice, dueDate) => dueDate || invoice.DueDate || addDays(DEFAULT_PAYMENT_TERMS_DAYS);
 
 /** Fige les conditions actuelles (Paramètres › Contrat) sur le paiement d'un contrat qui part chez le client. */
@@ -286,6 +300,8 @@ export const sendInvoice = async (id, { dueDate, sentToEmail = null } = {}) => {
   invoice.SentToEmail = sentToEmail;
   await freezeTerms(invoice);
   await invoice.save();
+  // Avec versements, l'échéance est celle du prochain versement, pas celle demandée
+  await syncInvoiceWithInstallments(invoice, { today: today() });
   logger.info(`Facture marquée envoyée | ${invoice.InvoiceNumber}${sentToEmail ? ` | par courriel à ${sentToEmail}` : ""}`);
   return invoice;
 };
@@ -298,9 +314,15 @@ export const markPaid = async (id) => {
   // Payée directement depuis un brouillon (ex. comptant) : elle est émise aujourd'hui.
   if (!invoice.IssuedAt) invoice.IssuedAt = today();
   await freezeTerms(invoice);
-  invoice.Status = INVOICE_STATUS.PAID;
-  invoice.PaidAt = today();
-  await invoice.save();
+  await sequelize.transaction(async (transaction) => {
+    // Versements restants : reçus aujourd'hui avec le reste
+    if (invoice.Type === INVOICE_TYPE.CONTRACT) {
+      await markAllInstallmentsPaid(invoice, { today: today(), transaction });
+    }
+    invoice.Status = INVOICE_STATUS.PAID;
+    invoice.PaidAt = today();
+    await invoice.save({ transaction });
+  });
   logger.info(`Facture marquée payée | ${invoice.InvoiceNumber}`);
   return invoice;
 };
