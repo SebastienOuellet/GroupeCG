@@ -17,6 +17,9 @@ export interface Client {
   VoiceConsent: boolean;
   Notes: string | null;
   IsActive: boolean;
+  /** Liste des clients : nombre de contrats actifs et saison la plus récente parmi eux. */
+  ActiveContractCount?: number;
+  ActiveContractSeason?: number | null;
   /** Désinscriptions SMS/courriel (fiche client). */
   Suppressions?: Suppressions;
   ServiceAddresses?: ServiceAddress[];

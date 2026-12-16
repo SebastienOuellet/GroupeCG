@@ -75,17 +75,42 @@
 
   @if (loading()) {
     <p class="empty-state">Chargement...</p>
-  } @else if (clients().length === 0) {
-    <p class="empty-state">{{ query().trim() ? "Aucun client ne correspond à « " + query().trim() + " »." : "Aucun client." }}</p>
   } @else {
-    <table class="data-table">
+    <div class="list-summary">
+      <span>{{ clients().length }} client{{ clients().length > 1 ? "s" : "" }} sur {{ totalCount() }}</span>
+      @if (hasColumnFilters()) {
+        <button type="button" class="btn-link" (click)="resetFilters()">Effacer les filtres</button>
+      }
+    </div>
+    <table class="data-table clients-table">
       <thead>
         <tr>
-          <th>#</th>
-          <th>Nom</th>
-          <th>Courriel</th>
-          <th>Téléphone</th>
-          <th>Statut</th>
+          <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'number', label: '#' }" />
+          <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'name', label: 'Nom' }" />
+          <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'email', label: 'Courriel' }" />
+          <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'phone', label: 'Téléphone' }" />
+          <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'contract', label: 'Contrat' }" />
+          <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'status', label: 'Statut' }" />
+        </tr>
+        <tr class="filter-row">
+          <th><input class="filter-number" aria-label="Filtrer par numéro" placeholder="Filtrer" inputmode="numeric" [ngModel]="filters().number" (ngModelChange)="setFilter('number', $event)" /></th>
+          <th><input aria-label="Filtrer par nom" placeholder="Filtrer" [ngModel]="filters().name" (ngModelChange)="setFilter('name', $event)" /></th>
+          <th><input aria-label="Filtrer par courriel" placeholder="Filtrer" [ngModel]="filters().email" (ngModelChange)="setFilter('email', $event)" /></th>
+          <th><input aria-label="Filtrer par téléphone" placeholder="Filtrer" inputmode="tel" [ngModel]="filters().phone" (ngModelChange)="setFilter('phone', $event)" /></th>
+          <th>
+            <select aria-label="Filtrer par contrat" [ngModel]="filters().contract" (ngModelChange)="setFilter('contract', $event)">
+              <option [ngValue]="CONTRACT_FILTER.ALL">Tous</option>
+              <option [ngValue]="CONTRACT_FILTER.WITH">Contrat actif</option>
+              <option [ngValue]="CONTRACT_FILTER.WITHOUT">Sans contrat actif</option>
+            </select>
+          </th>
+          <th>
+            <select aria-label="Filtrer par statut" [ngModel]="filters().status" (ngModelChange)="setFilter('status', $event)">
+              <option [ngValue]="STATUS_FILTER.ACTIVE">Actifs</option>
+              <option [ngValue]="STATUS_FILTER.INACTIVE">Inactifs</option>
+              <option [ngValue]="STATUS_FILTER.ALL">Tous</option>
+            </select>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -95,10 +120,25 @@
             <td data-label="Nom">{{ displayName(client) }}</td>
             <td data-label="Courriel">{{ client.Email || "—" }}</td>
             <td data-label="Téléphone">{{ client.Phone || "—" }}</td>
+            <td data-label="Contrat">
+              @if (hasActiveContract(client)) {
+                <span class="badge badge--active" [title]="client.ActiveContractCount! > 1 ? client.ActiveContractCount + ' contrats actifs' : '1 contrat actif'">
+                  Actif · {{ client.ActiveContractSeason }}-{{ client.ActiveContractSeason! + 1 }}
+                </span>
+              } @else {
+                <span class="badge badge--draft">Aucun</span>
+              }
+            </td>
             <td data-label="Statut">
               <span class="badge" [class.badge--active]="client.IsActive" [class.badge--inactive]="!client.IsActive">
                 {{ client.IsActive ? "Actif" : "Inactif" }}
               </span>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6" class="empty-state">
+              {{ query().trim() ? "Aucun client ne correspond à « " + query().trim() + " »." : "Aucun client ne correspond aux filtres." }}
             </td>
           </tr>
         }
@@ -106,3 +146,12 @@
     </table>
   }
 </div>
+
+<ng-template #sortHeader let-key="key" let-label="label">
+  <th [attr.aria-sort]="ariaSort(key)">
+    <button type="button" class="sort-button" [class.is-sorted]="sortKey() === key" (click)="sortBy(key)">
+      {{ label }}
+      <span class="sort-icon" aria-hidden="true">{{ sortKey() === key ? (sortDir() === "asc" ? "▲" : "▼") : "↕" }}</span>
+    </button>
+  </th>
+</ng-template>

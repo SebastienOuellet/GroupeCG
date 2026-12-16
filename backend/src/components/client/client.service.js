@@ -5,6 +5,7 @@ import * as consentService from "../consent/consent.service.js";
 import { validateContactFields } from "../consent/contact.validation.js";
 import { CONSENT_METHODS, PERSON_TYPES } from "../consent/consent.constants.js";
 import { applyLocationMetadata } from "../serviceAddress/serviceAddress.service.js";
+import { CONTRACT_STATUS } from "../contract/contract.constants.js";
 
 const { Client, ServiceAddress, Contract, sequelize } = db;
 
@@ -33,7 +34,25 @@ export const getClients = async ({ search, includeInactive = false } = {}) => {
       };
     });
   }
-  return Client.findAll({ where, order: [["ClientNumber", "ASC"]] });
+  return Client.findAll({
+    where,
+    attributes: { include: activeContractAttributes() },
+    order: [["ClientNumber", "ASC"]]
+  });
+};
+
+/**
+ * Contrats actifs du client, calculés en sous-requête pour la liste des clients
+ * (colonne « Contrat ») : sans charger tous les contrats de chaque client.
+ * ActiveContractSeason = saison la plus récente parmi les contrats actifs.
+ */
+const activeContractAttributes = () => {
+  const activeStatus = sequelize.escape(CONTRACT_STATUS.ACTIVE);
+  const activeContracts = `FROM "Contracts" AS c WHERE c."ClientId" = "Client"."Id" AND c."Status" = ${activeStatus}`;
+  return [
+    [sequelize.literal(`(SELECT COUNT(*)::int ${activeContracts})`), "ActiveContractCount"],
+    [sequelize.literal(`(SELECT MAX(c."SeasonStartYear") ${activeContracts})`), "ActiveContractSeason"]
+  ];
 };
 
 export const getClientById = async (id) => {

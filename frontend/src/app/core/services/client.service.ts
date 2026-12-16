@@ -11,9 +11,12 @@ export type CreateClientPayload = Partial<Client> & { ServiceAddress?: Partial<S
 export class ClientService {
   private readonly api = inject(ApiService);
 
-  getClients(search?: string): Promise<Client[]> {
-    const query = search ? `?search=${encodeURIComponent(search)}` : "";
-    return this.api.get<Client[]>(`client${query}`);
+  getClients(search?: string, { includeInactive = false } = {}): Promise<Client[]> {
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (includeInactive) params.set("includeInactive", "true");
+    const query = params.toString();
+    return this.api.get<Client[]>(`client${query ? `?${query}` : ""}`);
   }
 
   getClient(id: number): Promise<Client> {

@@ -115,6 +115,11 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - Contrat/facture PDF : logo complet en en-tête, bandeau bleu nuit souligné de gris acier, Poppins intégrée. `COMPANY_LOGO_PATH` pointe maintenant par défaut sur `backend/assets/brand/logo.png` (l'ancien défaut visait le dossier du frontend, absent du serveur : le logo manquait sur les PDF).
 - Courriels : gabarit commun `src/notifications/emailLayout.js` (bandeau avec logo joint en ligne `cid:`, résumé, bouton, pied avec coordonnées). Expéditeur « Groupe CG Déneigement » (`EMAIL_FROM_NAME`), réponses vers `EMAIL_REPLY_TO` (défaut `COMPANY_EMAIL`).
 
+### Liste des clients triable et filtrable (16 décembre)
+- Page Clients : clic sur un en-tête = tri (▲/▼), ligne de filtres sous les en-têtes (numéro, nom, courriel, téléphone par chiffres, Contrat, Statut). Statut « Actifs » par défaut ; « Inactifs » / « Tous » montrent les clients désactivés (la liste charge maintenant `includeInactive=true`). Tri et filtres gardés pour la session (`sessionStorage`), la recherche reste dans `?q=`.
+- Colonne « Contrat » : « Actif · 2026-2027 » (saison la plus récente des contrats `active`) ou « Aucun ». `GET /client` renvoie `ActiveContractCount` et `ActiveContractSeason` (sous-requêtes, aucune migration).
+- Sur téléphone, l'en-tête du tableau est masqué : pas de tri ni de filtres de colonnes, la recherche reste.
+
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 
 ## Pour redémarrer sur un autre PC

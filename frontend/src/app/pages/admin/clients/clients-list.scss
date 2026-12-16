@@ -1,0 +1,51 @@
+.list-summary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.8125rem;
+  color: #5a646e;
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+
+  .sort-icon {
+    font-size: 0.7rem;
+    color: #a0a7b0;
+  }
+
+  &.is-sorted .sort-icon {
+    color: var(--color-primary);
+  }
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}
+
+.clients-table .filter-row th {
+  padding-top: 0.25rem;
+  padding-bottom: 0.5rem;
+  font-weight: 400;
+
+  input,
+  select {
+    width: 100%;
+    min-width: 6rem;
+  }
+
+  .filter-number {
+    min-width: 4rem;
+    max-width: 6rem;
+  }
+}
