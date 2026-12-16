@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { ConfigService } from "../config/configService.js";
+import { escapeHtml, renderEmail } from "./emailLayout.js";
 
 const configService = new ConfigService();
 
@@ -57,21 +58,16 @@ export const buildUnsubscribeUrl = (email) => {
  * Enveloppe HTML FR avec pied de désabonnement obligatoire (LCAP).
  */
 export const buildEmailHtml = (body, recipientEmail, variables) => {
-  const interpolated = interpolate(body, variables).replaceAll("\n", "<br />");
+  // Corps rédigé par l'admin (gabarit) : inséré tel quel, comme avant.
+  const paragraphs = interpolate(body, variables)
+    .split(/\n{2,}/)
+    .map((block) => block.replaceAll("\n", "<br />"));
   const unsubscribeUrl = buildUnsubscribeUrl(recipientEmail);
-  return `<!doctype html>
-<html lang="fr">
-<body style="font-family: Arial, sans-serif; color: #2f3840; max-width: 600px; margin: 0 auto; padding: 16px;">
-  <div style="border-top: 4px solid #052261; padding-top: 16px;">
-    ${interpolated}
-  </div>
-  <hr style="border: none; border-top: 1px solid #e3e6ea; margin: 24px 0 12px;" />
-  <p style="font-size: 12px; color: #7a8591;">
-    Vous recevez ce courriel parce que vous êtes associé à un contrat de déneigement.
-    <a href="${unsubscribeUrl}" style="color: #052261;">Se désabonner</a>
-  </p>
-</body>
-</html>`;
+  return renderEmail({
+    preheader: interpolate(body, variables).replace(/<[^>]+>/g, "").slice(0, 120),
+    paragraphs,
+    footerNote: `Vous recevez ce courriel parce que vous êtes associé à un contrat de déneigement.<br /><a href="${escapeHtml(unsubscribeUrl)}" style="color: #001a70;">Se désabonner</a>`
+  });
 };
 
 export const buildEmailText = (body, recipientEmail, variables) => {

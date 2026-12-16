@@ -29,14 +29,19 @@ $menu-breakpoint: 900px;
   overflow-y: auto;
   transition: width 0.2s ease, padding 0.2s ease;
 
+  /* Logo complet renversé (fond bleu) ; le monogramme le remplace en mode réduit */
   &__logo {
-    width: 72px;
+    width: 170px;
+    max-width: 100%;
     align-self: center;
-    margin-bottom: 2rem;
-    background: #fff;
-    border-radius: 50%;
-    padding: 4px;
-    transition: width 0.2s ease;
+    margin: 0.25rem 0 2rem;
+  }
+
+  &__monogram {
+    display: none;
+    width: 40px;
+    align-self: center;
+    margin-bottom: 1.25rem;
   }
 
   &__nav {
@@ -135,9 +140,11 @@ $menu-breakpoint: 900px;
     padding: 1rem 0.5rem;
 
     .sidebar__logo {
-      width: 40px;
-      margin-bottom: 1.25rem;
-      padding: 2px;
+      display: none;
+    }
+
+    .sidebar__monogram {
+      display: block;
     }
 
     .sidebar__label,
@@ -216,16 +223,7 @@ $menu-breakpoint: 900px;
     }
 
     &__logo {
-      width: 34px;
-      height: 34px;
-      background: #fff;
-      border-radius: 50%;
-      padding: 2px;
-    }
-
-    &__title {
-      font-weight: 600;
-      font-size: 1.0625rem;
+      height: 36px;
     }
   }
 

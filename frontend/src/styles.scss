@@ -1,6 +1,10 @@
 :root {
-  --color-primary: #052261;
-  --color-secondary: #2f3840;
+  /* Normes graphiques Groupe CG Déneigement (décembre 2026) */
+  --color-primary: #001a70; /* bleu nuit, Pantone 2748c */
+  --color-secondary: #888b8d; /* gris acier, Pantone 423c */
+  /* Texte courant : anthracite neutre (le gris acier est trop pâle pour du texte) */
+  --color-text: #2b2e33;
+  --font-family: "Poppins", "Segoe UI", Roboto, Arial, sans-serif;
 }
 
 * {
@@ -11,8 +15,8 @@ html,
 body {
   margin: 0;
   height: 100%;
-  font-family: "Segoe UI", Roboto, Arial, sans-serif;
-  color: var(--color-secondary);
+  font-family: var(--font-family);
+  color: var(--color-text);
 }
 
 button {
@@ -99,7 +103,7 @@ a.btn-outline {
   border: 1px solid #d0d5dd;
   border-radius: 6px;
   background-color: #fff;
-  color: var(--color-secondary);
+  color: var(--color-text);
   font-size: 0.9375rem;
   font-family: inherit;
   line-height: 1.25;
@@ -180,7 +184,7 @@ a.btn-outline {
   h2 {
     margin: 0 0 1rem;
     font-size: 1.0625rem;
-    color: var(--color-secondary);
+    color: var(--color-text);
   }
 }
 
@@ -193,7 +197,7 @@ a.btn-outline {
     text-align: left;
     padding: 0.625rem 0.75rem;
     border-bottom: 2px solid #e3e6ea;
-    color: var(--color-secondary);
+    color: var(--color-text);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -239,7 +243,7 @@ a.btn-outline {
   flex-direction: column;
   gap: 0.3rem;
   font-size: 0.8125rem;
-  color: var(--color-secondary);
+  color: var(--color-text);
 
   /* Styles des champs : voir la base globale plus haut. */
 
@@ -414,7 +418,7 @@ a.btn-outline {
 .form-subtitle {
   margin: 0.25rem 0 0.75rem;
   font-size: 0.9375rem;
-  color: var(--color-secondary);
+  color: var(--color-text);
 }
 
 .form-hint {

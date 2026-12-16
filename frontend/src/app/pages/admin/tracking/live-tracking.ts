@@ -12,7 +12,7 @@ const REFRESH_MS = 10_000;
 const MAX_STOPS_WITHOUT_SELECTION = 400;
 const DEFAULT_CENTER = { lat: 45.4042, lng: -71.8929 }; // Sherbrooke
 /** Une couleur par tournée (traînée et étiquette du tracteur). */
-const RUN_COLORS = ["#052261", "#1a73e8", "#a35200", "#1e7a3c", "#7b3fa0", "#c0392b", "#00838f", "#5d4037"];
+const RUN_COLORS = ["#001a70", "#1a73e8", "#a35200", "#1e7a3c", "#7b3fa0", "#c0392b", "#00838f", "#5d4037"];
 const STALE_COLOR = "#8a94a0";
 
 interface RunLayer {

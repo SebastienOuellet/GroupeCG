@@ -135,7 +135,7 @@
 
     strong {
       font-size: 0.9375rem;
-      color: var(--color-secondary);
+      color: var(--color-text);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -213,7 +213,7 @@
     gap: 0.4rem;
     font-size: 0.8125rem;
     font-weight: 600;
-    color: var(--color-secondary);
+    color: var(--color-text);
     white-space: nowrap;
   }
 
@@ -231,7 +231,7 @@
     font-weight: 700;
     color: #fff;
 
-    &--placed { background: #052261; }
+    &--placed { background: var(--color-primary); }
     &--unplaced { background: #a06000; }
     &--manual { background: #1e7a3c; }
     &--endpoint { background: #2f3840; }
@@ -242,7 +242,7 @@
     border-radius: 2px;
 
     &--road { height: 5px; background: #1a73e8; }
-    &--straight { height: 2px; background: #052261; opacity: 0.6; }
+    &--straight { height: 2px; background: var(--color-primary); opacity: 0.6; }
   }
 
   &__dash { width: 1.25rem; border-top: 2px dashed #8a94a0; }

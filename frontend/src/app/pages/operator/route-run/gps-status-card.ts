@@ -56,7 +56,7 @@ import { PhoneGpsService } from "../../../core/services/phone-gps.service";
   border-left: 4px solid #a35200;
   background: #fff8ef;
   font-size: 0.875rem;
-  color: var(--color-secondary);
+  color: var(--color-text);
 
   &--ok {
     border-left-color: #1e7a3c;

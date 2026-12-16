@@ -1,6 +1,6 @@
 # GroupeCG — résumé de reprise
 
-> Dernière mise à jour : 2026-12-16 (historique et motif d'annulation des contrats, impayés, versements des factures de service). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
+> Dernière mise à jour : 2026-12-16 (nouvelles normes graphiques, historique et motif d'annulation des contrats, impayés, versements des factures de service). **Point d'entrée unique pour reprendre le projet sur n'importe quel PC ou dans un nouveau chat Claude.** Lire ce fichier, puis le plan pertinent (voir « Documents du repo »).
 
 ## Repo
 https://github.com/SebastienOuellet/GroupeCG (branche `main`)
@@ -110,6 +110,11 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 - Page Factures : « Encaissé » compte aussi les versements reçus sur les factures pas encore payées en entier, et « À recevoir » les déduit (`ReceivedAmount` sur chaque facture de `GET /invoice`) ; colonnes « Reçu » et « Solde » dans l'export CSV.
 - ⚠️ Migration `20261216300002-invoice-installments` à exécuter sur la DB DigitalOcean (`npm run migrate`).
 
+### Nouvelles normes graphiques (16 décembre)
+- Cahier de normes Groupe CG Déneigement (déc. 2026) : bleu nuit `#001a70`, gris acier `#888b8d`, police **Poppins**. Logos officiels convertis des PDF vectoriels : `frontend/public/images/` (SVG, voir son README) et `backend/assets/brand/` (PNG pour le PDF et les courriels). Polices Poppins (OFL) dans `backend/assets/fonts/` pour le PDF ; côté app via `@fontsource/poppins` (faire `npm install` dans `frontend`).
+- Contrat/facture PDF : logo complet en en-tête, bandeau bleu nuit souligné de gris acier, Poppins intégrée. `COMPANY_LOGO_PATH` pointe maintenant par défaut sur `backend/assets/brand/logo.png` (l'ancien défaut visait le dossier du frontend, absent du serveur : le logo manquait sur les PDF).
+- Courriels : gabarit commun `src/notifications/emailLayout.js` (bandeau avec logo joint en ligne `cid:`, résumé, bouton, pied avec coordonnées). Expéditeur « Groupe CG Déneigement » (`EMAIL_FROM_NAME`), réponses vers `EMAIL_REPLY_TO` (défaut `COMPANY_EMAIL`).
+
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).
 
 ## Pour redémarrer sur un autre PC
@@ -121,7 +126,7 @@ cd ../frontend && npm install
 Si le repo est déjà cloné : `git pull` sur `main` **avant toute chose**.
 
 **Fichiers à recréer manuellement (non versionnés) :**
-- `backend/.env` — liste complète des variables dans `backend/src/config/default.js`. Contient : connexion DB PostgreSQL DigitalOcean (`DB_*`), `FIREBASE_CREDENTIAL_FILE`, SMTP2GO (`SMTPGO_*`, `NO_REPLY_EMAIL`), `NOTIFICATIONS_DRY_RUN=true` (garder `true` tant que Twilio n'est pas configuré), `CONTRACT_EMAIL_DRY_RUN`, `PUBLIC_BASE_URL`, `UNSUBSCRIBE_SECRET`, `PORTAL_TOKEN_SECRET`, `RENEWAL_REMINDER_DAYS=45`, `TWILIO_VALIDATE_SIGNATURE=false` (dev seulement), `TRUST_PROXY` (optionnel, `1` par défaut ; `false` si le backend est exposé sans proxy), `CORS_ORIGINS` (optionnel, liste séparée par des virgules ; défaut = origine de `PUBLIC_BASE_URL`, plus `localhost:4200` hors production), infos entreprise pour le PDF (`COMPANY_*`, numéros TPS/TVQ).
+- `backend/.env` — liste complète des variables dans `backend/src/config/default.js`. Contient : connexion DB PostgreSQL DigitalOcean (`DB_*`), `FIREBASE_CREDENTIAL_FILE`, SMTP2GO (`SMTPGO_*`, `NO_REPLY_EMAIL`, facultatifs `EMAIL_FROM_NAME` et `EMAIL_REPLY_TO`), `NOTIFICATIONS_DRY_RUN=true` (garder `true` tant que Twilio n'est pas configuré), `CONTRACT_EMAIL_DRY_RUN`, `PUBLIC_BASE_URL`, `UNSUBSCRIBE_SECRET`, `PORTAL_TOKEN_SECRET`, `RENEWAL_REMINDER_DAYS=45`, `TWILIO_VALIDATE_SIGNATURE=false` (dev seulement), `TRUST_PROXY` (optionnel, `1` par défaut ; `false` si le backend est exposé sans proxy), `CORS_ORIGINS` (optionnel, liste séparée par des virgules ; défaut = origine de `PUBLIC_BASE_URL`, plus `localhost:4200` hors production), infos entreprise pour le PDF (`COMPANY_*`, numéros TPS/TVQ).
 - `backend/firebaseConfig/<fichier>.json` — service account Firebase (voir `backend/firebaseConfig/README.md`). En prod : variable `FIREBASE_SERVICE_ACCOUNT_JSON` (base64) à la place du fichier.
 - `frontend/public/images/logo.png` — le logo Groupe CG (si absent après clone).
 - Config Firebase web et `googleMapsApiKey` dans `frontend/src/environments/environment*.ts` : fichiers versionnés (clés web publiques par nature). **La clé Google Maps doit rester restreinte par référent HTTP** dans la console Google Cloud.
@@ -172,5 +177,5 @@ Les deux postes partagent **le même repo `main` et la même base de données Di
 - Backend : Express/Sequelize ESM, pattern composant `src/components/<feature>/<feature>.{controller,service,model}.js`, erreurs typées (`src/errors/Errors.js`), `requireRole()` middleware, constantes de statut (jamais de magic strings/numbers), migrations `.cjs` dans `backend/migrations/`.
 - Fournisseurs externes derrière une abstraction avec mode dry-run (`src/notifications/providers/` ; même pattern prévu pour `src/routing/`).
 - Frontend : Angular 21 standalone/signals, pages sous `frontend/src/app/pages/{admin,public,operator}/`, services API sous `core/services/`. Accès Google Maps centralisé dans `core/services/google-maps.service.ts`.
-- Couleurs de marque : `--color-primary: #052261`, `--color-secondary: #2f3840`.
+- Couleurs de marque (normes déc. 2026) : `--color-primary: #001a70` (bleu nuit), `--color-secondary: #888b8d` (gris acier, accents seulement), `--color-text: #2b2e33` pour le texte ; police Poppins (`--font-family`). Dans le backend : `src/documents/brand.js`.
 - Vérifier réellement avant de dire que ça marche (script jetable ou test navigateur), lint backend propre, build Angular sans erreur, puis commit + push sur `main` avec un message en français qui explique le pourquoi. Aucun secret commité.

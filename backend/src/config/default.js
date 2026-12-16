@@ -113,6 +113,11 @@ export const defaultConfig = {
   COMPANY_EMAIL: process.env.COMPANY_EMAIL || "",
   COMPANY_TPS_NUMBER: process.env.COMPANY_TPS_NUMBER || "",
   COMPANY_TVQ_NUMBER: process.env.COMPANY_TVQ_NUMBER || "",
-  /** Chemin du logo PNG/JPG ; défaut : le logo du frontend (frontend/public/images/logo.png). */
-  COMPANY_LOGO_PATH: process.env.COMPANY_LOGO_PATH || path.resolve(__dirname, "../../../frontend/public/images/logo.png")
+  /** Chemin du logo PNG/JPG du PDF ; défaut : le logo officiel livré avec le backend (assets/brand/logo.png). */
+  COMPANY_LOGO_PATH: process.env.COMPANY_LOGO_PATH || path.resolve(__dirname, "../../assets/brand/logo.png"),
+
+  /** Nom affiché comme expéditeur des courriels (« Groupe CG Déneigement <no-reply@…> »). */
+  EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME || "Groupe CG Déneigement",
+  /** Adresse où arrivent les réponses des clients ; défaut : COMPANY_EMAIL (l'expéditeur est un no-reply). */
+  EMAIL_REPLY_TO: process.env.EMAIL_REPLY_TO || process.env.COMPANY_EMAIL || ""
 };

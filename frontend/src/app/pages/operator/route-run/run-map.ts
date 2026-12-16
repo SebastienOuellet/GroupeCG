@@ -27,7 +27,7 @@ export interface RunMapTractor extends LatLng {
 const DEFAULT_CENTER = { lat: 45.4042, lng: -71.8929 }; // Sherbrooke
 const COLOR_DONE = "#9aa3ad";
 const COLOR_TODO = "#1a73e8";
-const COLOR_NEXT = "#052261";
+const COLOR_NEXT = "#001a70";
 
 type LegState = "done" | "next" | "todo";
 

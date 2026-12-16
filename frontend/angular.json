@@ -35,7 +35,13 @@
                 "output": "pdfjs"
               }
             ],
-            "styles": ["src/styles.scss"]
+            "styles": [
+              "@fontsource/poppins/400.css",
+              "@fontsource/poppins/500.css",
+              "@fontsource/poppins/600.css",
+              "@fontsource/poppins/700.css",
+              "src/styles.scss"
+            ]
           },
           "configurations": {
             "production": {

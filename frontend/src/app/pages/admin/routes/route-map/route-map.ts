@@ -22,12 +22,12 @@ export interface PinMove extends LatLng {
   id: number;
 }
 
-const COLOR_PLACED = "#052261";
+const COLOR_PLACED = "#001a70";
 const COLOR_UNPLACED = "#a06000";
 const COLOR_MANUAL = "#1e7a3c";
 const COLOR_ENDPOINT = "#2f3840";
 const COLOR_COMPARE = "#8a94a0";
-const COLOR_STRAIGHT = "#052261";
+const COLOR_STRAIGHT = "#001a70";
 const COLOR_ROAD = "#1a73e8";
 /** Zoom si un seul point : Estrie, échelle d'une rue. */
 const SINGLE_POINT_ZOOM = 15;
