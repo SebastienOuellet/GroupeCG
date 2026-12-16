@@ -107,6 +107,7 @@ Chaque phase a été vérifiée par script (13 à 25 tests métier par phase, to
 ### Versements des factures de service et suivi des versements (16 décembre)
 - Une facture de service peut se payer en versements, comme un contrat : fiche facture › Versements (même composant `contract-installments`, mode facture). Les versements sont dans la même table `ContractInstallments`, rattachés par `InvoiceId` au lieu de `ContractId` (exactement un des deux, contrainte CHECK). Échéance = prochain versement non payé (la saisie d'échéance disparaît), « en souffrance » via le cron, « Marquer reçu » / « Annuler la réception », « Marquer payée » reçoit le reste. API : `PUT /invoice/:id` avec `installments`, `POST|DELETE /invoice/:id/installments/:installmentId/paid`.
 - Page Factures › bouton « Suivi des versements » (pastille = nombre en retard) → `/factures/versements` : tous les versements à recevoir (contrats et factures de service émis ; un paiement sans versement = une ligne), filtres En retard / 30 prochains jours / Tous à venir, téléphone et courriel cliquables, ligne → fiche. API `GET /invoice/installments`.
+- Page Factures : « Encaissé » compte aussi les versements reçus sur les factures pas encore payées en entier, et « À recevoir » les déduit (`ReceivedAmount` sur chaque facture de `GET /invoice`) ; colonnes « Reçu » et « Solde » dans l'export CSV.
 - ⚠️ Migration `20261216300002-invoice-installments` à exécuter sur la DB DigitalOcean (`npm run migrate`).
 
 Détails complets : `git log` (messages de commit en français, avec le pourquoi).

@@ -63,6 +63,8 @@ export interface Invoice {
   Client?: Client;
   Contract?: Contract | null;
   Lines?: InvoiceLine[];
+  /** Liste des factures : montant déjà encaissé (payée = tout ; sinon versements reçus). */
+  ReceivedAmount?: string;
   /** Facture de service (fiche facture) : versements ; vide = paiement unique. Ceux d'un contrat sont sur le contrat. */
   Installments?: ContractInstallment[];
   ReplacesInvoice?: { Id: number; InvoiceNumber: string } | null;

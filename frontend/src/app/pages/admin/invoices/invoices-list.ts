@@ -44,15 +44,19 @@ export class InvoicesList implements OnInit {
     const sum = (list: Invoice[], field: keyof Invoice) => list.reduce((total, invoice) => total + cents(invoice[field] as string), 0) / 100;
     const receivable = revenue.filter((invoice) => ISSUED_STATUSES.includes(invoice.Status));
     const paid = revenue.filter((invoice) => invoice.Status === "paid");
+    // Versements déjà reçus sur les factures pas encore payées en entier : encaissés, plus à recevoir
+    const partial = receivable.filter((invoice) => cents(invoice.ReceivedAmount) > 0);
+    const received = sum(receivable, "ReceivedAmount");
     return {
       count: revenue.length,
       subtotal: sum(revenue, "Subtotal"),
       tps: sum(revenue, "TpsAmount"),
       tvq: sum(revenue, "TvqAmount"),
       total: sum(revenue, "Amount"),
-      paid: sum(paid, "Amount"),
+      paid: sum(paid, "Amount") + received,
       paidCount: paid.length,
-      receivable: sum(receivable, "Amount"),
+      partialCount: partial.length,
+      receivable: sum(receivable, "Amount") - received,
       receivableCount: receivable.length
     };
   });
@@ -118,7 +122,7 @@ export class InvoicesList implements OnInit {
   exportCsv(): void {
     const decimal = (value: string | null | undefined) => Number(value || 0).toFixed(2).replace(".", ",");
     const escape = (value: string | number | null | undefined) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const header = ["Numéro", "Type", "Date d'envoi", "Échéance", "Payée le", "Annulée le", "Statut", "Client", "No client", "Contrat", "Sous-total", "TPS", "TVQ", "Total", "Remplace"];
+    const header = ["Numéro", "Type", "Date d'envoi", "Échéance", "Payée le", "Annulée le", "Statut", "Client", "No client", "Contrat", "Sous-total", "TPS", "TVQ", "Total", "Reçu", "Solde", "Remplace"];
     const rows = [...this.invoices()]
       .sort((a, b) => a.InvoiceNumber.localeCompare(b.InvoiceNumber))
       .map((invoice) => [
@@ -136,6 +140,8 @@ export class InvoicesList implements OnInit {
         decimal(invoice.TpsAmount),
         decimal(invoice.TvqAmount),
         decimal(invoice.Amount),
+        decimal(invoice.ReceivedAmount),
+        invoice.Status === "cancelled" ? decimal("0") : ((cents(invoice.Amount) - cents(invoice.ReceivedAmount)) / 100).toFixed(2).replace(".", ","),
         invoice.ReplacesInvoice?.InvoiceNumber
       ].map(escape).join(";"));
 

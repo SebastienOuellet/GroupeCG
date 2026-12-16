@@ -103,7 +103,40 @@ export const getInvoices = async ({ contractId, clientId, type, status, year } =
   // Année comptable = date d'émission (envoi). Les brouillons n'ont pas d'année.
   if (year) where.IssuedAt = { [Op.between]: [`${Number(year)}-01-01`, `${Number(year)}-12-31`] };
 
-  return Invoice.findAll({ where, include: defaultInclude, order: [["InvoiceNumber", "DESC"]] });
+  const invoices = await Invoice.findAll({ where, include: defaultInclude, order: [["InvoiceNumber", "DESC"]] });
+  await attachReceivedAmounts(invoices);
+  return invoices;
+};
+
+/**
+ * `ReceivedAmount` (chaîne "123.45") sur chaque facture : montant déjà
+ * encaissé. Payée = tout ; sinon la somme des versements reçus (contrat ou
+ * facture de service). Sert aux totaux Encaissé / À recevoir de la page Factures.
+ */
+const attachReceivedAmounts = async (invoices) => {
+  const pending = invoices.filter((invoice) => invoice.Status !== INVOICE_STATUS.PAID && invoice.Status !== INVOICE_STATUS.CANCELLED);
+  const contractIds = pending.filter((invoice) => invoice.Type === INVOICE_TYPE.CONTRACT && invoice.ContractId).map((invoice) => invoice.ContractId);
+  const invoiceIds = pending.filter((invoice) => invoice.Type === INVOICE_TYPE.SERVICE).map((invoice) => invoice.Id);
+  const paidRows = contractIds.length + invoiceIds.length === 0
+    ? []
+    : await ContractInstallment.findAll({
+      where: {
+        PaidAt: { [Op.ne]: null },
+        [Op.or]: [{ ContractId: contractIds.length ? contractIds : [-1] }, { InvoiceId: invoiceIds.length ? invoiceIds : [-1] }]
+      },
+      attributes: ["ContractId", "InvoiceId", "PaidAmount"]
+    });
+  for (const invoice of invoices) {
+    let cents = 0;
+    if (invoice.Status === INVOICE_STATUS.PAID) {
+      cents = Math.round(Number(invoice.Amount) * 100);
+    } else if (invoice.Status !== INVOICE_STATUS.CANCELLED) {
+      cents = paidRows
+        .filter((row) => (invoice.Type === INVOICE_TYPE.SERVICE ? row.InvoiceId === invoice.Id : row.ContractId === invoice.ContractId))
+        .reduce((sum, row) => sum + Math.round(Number(row.PaidAmount ?? 0) * 100), 0);
+    }
+    invoice.setDataValue("ReceivedAmount", (cents / 100).toFixed(2));
+  }
 };
 
 export const getInvoiceById = async (id, transaction) => {

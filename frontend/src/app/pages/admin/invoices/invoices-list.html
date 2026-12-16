@@ -67,12 +67,12 @@
       <div class="stat-tile">
         <div class="stat-tile__label">Encaissé</div>
         <div class="stat-tile__value">{{ formatMoney(summary().paid) }}</div>
-        <div class="stat-tile__sub">{{ summary().paidCount }} payée(s)</div>
+        <div class="stat-tile__sub">{{ summary().paidCount }} payée(s)@if (summary().partialCount > 0) { + versements reçus sur {{ summary().partialCount }} autre(s)}</div>
       </div>
       <div class="stat-tile">
         <div class="stat-tile__label">À recevoir</div>
         <div class="stat-tile__value">{{ formatMoney(summary().receivable) }}</div>
-        <div class="stat-tile__sub">{{ summary().receivableCount }} envoyée(s) non payée(s)</div>
+        <div class="stat-tile__sub">{{ summary().receivableCount }} envoyée(s) non payée(s), versements reçus déduits</div>
       </div>
     </div>
     @if (filters.year) {
