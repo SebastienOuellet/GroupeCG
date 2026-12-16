@@ -43,6 +43,8 @@ export interface DrivingLegs {
 
 /** Routes API : 25 points intermédiaires max par requête (+ origine + destination). */
 const MAX_INTERMEDIATES = 25;
+/** Tracteurs à neige interdits sur l'autoroute : même règle que l'optimiseur côté serveur. */
+const TRACTOR_ROUTE_MODIFIERS = { avoidHighways: true };
 
 /** Classes Google nécessaires à une carte avec marqueurs numérotés. */
 export interface MapLibraries {
@@ -180,6 +182,7 @@ export class GoogleMapsService {
           destination: chunk[chunk.length - 1],
           intermediates: chunk.slice(1, -1).map((location) => ({ location })),
           travelMode: "DRIVING",
+          routeModifiers: TRACTOR_ROUTE_MODIFIERS,
           polylineQuality: "OVERVIEW",
           language: LANGUAGE,
           region: "ca",
@@ -215,6 +218,7 @@ export class GoogleMapsService {
           destination: chunk[chunk.length - 1],
           intermediates: chunk.slice(1, -1).map((location) => ({ location })),
           travelMode: "DRIVING",
+          routeModifiers: TRACTOR_ROUTE_MODIFIERS,
           polylineQuality: "OVERVIEW",
           language: LANGUAGE,
           region: "ca",

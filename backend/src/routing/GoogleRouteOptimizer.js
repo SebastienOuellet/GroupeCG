@@ -12,6 +12,12 @@ const CREDENTIALS_DIR = path.resolve(__dirname, "../../googleConfig");
 const COST_PER_KILOMETER = 1;
 const COST_PER_HOUR = 30;
 const GLOBAL_WINDOW_SECONDS = 24 * 60 * 60;
+/**
+ * Les tracteurs à neige n'ont pas le droit de circuler sur l'autoroute : on demande à Google
+ * de l'éviter dans le calcul des trajets entre arrêts (préférence forte de Google, pas une
+ * interdiction absolue s'il n'existe aucun autre chemin).
+ */
+export const VEHICLE_ROUTE_MODIFIERS = Object.freeze({ avoidHighways: true });
 
 const toLatLng = (point) => ({ latitude: point.latitude, longitude: point.longitude });
 
@@ -55,6 +61,7 @@ export const buildOptimizeToursRequest = ({ projectId, start, end, stops, timeou
         label: vehicleLabel,
         startWaypoint: toWaypoint(start),
         endWaypoint: toWaypoint(end),
+        routeModifiers: { ...VEHICLE_ROUTE_MODIFIERS },
         costPerKilometer: COST_PER_KILOMETER,
         costPerHour: COST_PER_HOUR
       }
